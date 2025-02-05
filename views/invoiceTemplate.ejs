@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Invoice</title>
+    <style>
+      body {
+        font-family: "Noto Sans", Arial, sans-serif;
+        margin: 20px;
+      }
+      .invoice-container {
+        max-width: 800px;
+        margin: 0 auto;
+        border: 1px solid #ccc;
+        padding: 20px;
+      }
+      .invoice-header {
+        text-align: center;
+      }
+      .invoice-details {
+        margin-top: 20px;
+      }
+      .invoice-items,
+      .slot-details {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 20px;
+      }
+      .invoice-items th,
+      .invoice-items td,
+      .slot-details th,
+      .slot-details td {
+        border: 1px solid #ddd;
+        padding: 8px;
+        text-align: left;
+      }
+      .invoice-items th,
+      .slot-details th {
+        background-color: #f2f2f2;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="invoice-container">
+      <div class="invoice-header">
+        <h1>INVOICE</h1>
+        <p>#<%= invoiceNumber %></p>
+        <p><strong>Date:</strong> <%= Date %></p>
+        <p><strong>Booking Date:</strong> <%= orders.date %></p>
+        <p><strong>Slot Time:</strong> <%= orders.time %></p>
+      </div>
+
+      <div class="invoice-details">
+        <p><strong>Order Id:</strong> <%= orders.orderId %></p>
+        <p><strong>User Name:</strong> <%= orders.userName %></p>
+        <p><strong>User Email:</strong> <%= orders.userEmail %></p>
+        <p><strong>User Phone:</strong> <%= orders.userPhone %></p>
+      </div>
+
+      <table class="slot-details">
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Quantity</th>
+            <th>Price</th>
+            <th>Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% let subtotal = 0; %>
+
+          <!-- Combo orders Details -->
+          <% if (orders.type === 'combo') { %>
+          <tr>
+            <td><%= orders.theatreName %></td>
+            <td>-</td>
+            <% if (orders.theatrePriceIncluded === 'No') { %>
+              <td><%= orders.theatrePrice %></td>
+              <td><%= orders.theatrePrice %></td>
+              <% subtotal += orders.theatrePrice; %>
+            <% } else { %>
+              <td>-</td>
+              <td>-</td>
+            <% } %>
+          </tr>
+
+          <tr>
+            <td><%= orders.occasionName %></td>
+            <td>-</td>
+            <td>-</td>
+            <td>-</td>
+          </tr>
+
+          <tr>
+            <td><%= orders.planName %></td>
+            <td>-</td>
+            <td><%= orders.planOfferPrice %></td>
+            <td><%= orders.planOfferPrice %></td>
+          </tr>
+          <% subtotal += orders.planOfferPrice; %>
+
+          <!-- Display Occasion Details for Combo orders -->
+
+          <% } else { %>
+          <!-- Non-Combo orders Details -->
+          <tr>
+            <td><%= orders.theatreName %></td>
+            <td>-</td>
+            <td><%= orders.theatrePrice %></td>
+            <td><%= orders.theatrePrice %></td>
+          </tr>
+          <% subtotal += orders.theatrePrice; %>
+
+          <tr>
+            <td><%= orders.occasionName %></td>
+            <td>-</td>
+            <td><%= orders.occasionPrice %></td>
+            <td><%= orders.occasionPrice %></td>
+          </tr>
+          <% subtotal += orders.occasionPrice; %>
+
+          <!-- Display Products if Any -->
+          <% if (Array.isArray(orders.products)) { %> <%
+          orders.products.forEach(product => { %>
+          <tr>
+            <td><%= product.name %></td>
+            <td>
+              <% if (product.type === 'cake' && product.quantity == '500') { %>
+              500g <% } else { %> <%= product.quantity %> <% } %>
+            </td>
+            <td><%= product.price %></td>
+            <td>
+              <% let totalProductPrice = 0; %>
+
+              <!-- If the product is a cake with a quantity of 500, show the actual price without multiplication -->
+              <% if (product.type === 'cake' && product.quantity == '500') { %>
+              <%= product.price %> <% totalProductPrice = product.price; %>
+
+              <!-- For other cakes, apply multiplication logic -->
+              <% } else if (product.type === 'cake') { %> <%= product.quantity *
+              product.price * 2 %> <% totalProductPrice = product.quantity *
+              product.price * 2; %>
+
+              <!-- For all other products -->
+              <% } else { %> <%= product.quantity * product.price %> <%
+              totalProductPrice = product.quantity * product.price; %> <% } %>
+              <% subtotal += parseFloat(totalProductPrice); %>
+            </td>
+          </tr>
+
+          <% }) %> <% } %> <% } %>
+
+          <!-- Subtotal Display -->
+          <tr>
+            <td colspan="3" style="text-align: right">
+              <strong>Subtotal:</strong>
+            </td>
+            <td><%= subtotal %></td>
+          </tr>
+
+          <!-- Apply Coupon Discount if Available -->
+          <% if (orders.couponAmount > 0) { %>
+          <tr>
+            <td colspan="3" style="text-align: right">
+              <strong>Coupon Discount:</strong>
+            </td>
+            <td>-<%= orders.couponAmount %></td>
+          </tr>
+          <% subtotal -= orders.couponAmount; %> <% } %>
+           <!-- Extra Person Price if Any -->
+           <% if (orders.extraPersonPrice > 0) { %>
+            <tr>
+              <td colspan="3" style="text-align: right">
+                <strong>Extra Person Price:</strong>
+              </td>
+              <td>+<%= orders.extraPersonPrice %></td>
+            </tr>
+            <% subtotal += orders.extraPersonPrice; %> <% } %>
+          <!-- Advance Payment if Any -->
+          <% if (orders.advancePayment > 0) { %>
+          <tr>
+            <td colspan="3" style="text-align: right">
+              <strong>Advance Payment:</strong>
+            </td>
+            <td><%= orders.advancePayment %></td>
+          </tr>
+          <% subtotal -= orders.advancePayment; %> <% } %>
+          <!-- Final Total -->
+          <tr>
+            <td colspan="3" style="text-align: right">
+              <strong>Total:</strong> 
+            </td>
+            <td><%= subtotal %>/-</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <p>
+        <em
+          >This computer-generated invoice does not require a stamp or
+          signature.</em
+        >
+      </p>
+    </div>
+  </body>
+</html>

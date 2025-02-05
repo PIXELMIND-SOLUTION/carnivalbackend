@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Invoice</title>
+    <style>
+      body {
+        font-family: "Noto Sans", Arial, sans-serif;
+        margin: 20px;
+      }
+      .invoice-container {
+        max-width: 800px;
+        margin: 0 auto;
+        border: 1px solid #ccc;
+        padding: 20px;
+      }
+      .invoice-header {
+        text-align: center;
+      }
+      .invoice-details {
+        margin-top: 20px;
+      }
+      .invoice-items,
+      .slot-details {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 20px;
+      }
+      .invoice-items th,
+      .invoice-items td,
+      .slot-details th,
+      .slot-details td {
+        border: 1px solid #ddd;
+        padding: 8px;
+        text-align: left;
+      }
+      .invoice-items th,
+      .slot-details th {
+        background-color: #f2f2f2;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="invoice-container">
+      <div class="invoice-header">
+        <h1>Carnival Castle Private Theaters</h1>
+        <p>
+          4th floor, Garden View Enclave, Plot No.16, behind Pista House,
+          Kondapur, Hyderabad, Telangana, 500084
+        </p>
+        <p>#<%= invoiceNumber %></p>
+        <p><strong>Date:</strong> <%= Date %></p>
+        <p><strong>Event Date:</strong> <%= booking.date %></p>
+        <p><strong>Slot Time:</strong> <%= booking.time %></p>
+      </div>
+
+      <div class="invoice-details">
+        <p><strong>Order Id:</strong> <%= booking.orderId %></p>
+        <p><strong>User Name:</strong> <%= booking.userName %></p>
+        <p><strong>User Email:</strong> <%= booking.userEmail %></p>
+        <p><strong>User Phone:</strong> <%= booking.userPhone %></p>
+        <p><strong>Special Person:</strong> <%= booking.personName %></p>
+        <p><strong>Guests:</strong> <%= booking.noOfPersons %></p>
+      </div>
+
+      <% if (booking.type === "combo") { %> <% var i = 0; %>
+      <table class="slot-details">
+        <thead>
+          <tr>
+            <th colspan="2">Name</th>
+            <th>Quantity</th>
+            <th>Price</th>
+            <th>Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td colspan="2"><%= booking.theatreName %></td>
+            <td>-</td>
+            <td>-</td>
+            <td>-</td>
+          </tr>
+          <tr>
+            <td colspan="2"><%= booking.occasionName %></td>
+            <td>-</td>
+            <td>-</td>
+            <td>-</td>
+          </tr>
+
+          <% if (Array.isArray(booking.products)) { %> <%
+          booking.products.forEach(function (product) { %>
+          <tr>
+            <% if (i === 0) { %>
+            <td rowspan="<%= booking.products.length%>">
+              <%= booking.planName %>
+            </td>
+            <% } %>
+            <td><%= product.name %>  <% if(product.type === 'cake'){ %> - <%= product.cakeType %><%}%></td>
+            <td>
+              <% if (product.type === 'cake' && parseFloat(product.quantity) ===
+              500) { %> 500g <% } else { %> <%= parseFloat(product.quantity) %>
+              <% } %>
+            </td>
+            <% if (i === 0) { %>
+            <td rowspan="<%= booking.products.length %>">
+              <%= booking.planOfferPrice %>
+            </td>
+            <td rowspan="<%= booking.products.length %>">
+              <%= booking.planOfferPrice %>
+            </td>
+            <% } %>
+          </tr>
+          <% i++; %> <% }); %> <% if (booking.extraPersonPrice > 0 &&
+          booking.extraAddedPersons > 0) { %>
+          <tr>
+            <td colspan="4" style="text-align: right">
+              <strong
+                >Extra Person Price: <%= booking.extraAddedPersons %></strong
+              >
+            </td>
+            <td><%= booking.paymentRecord.extraPersonPrice %></td>
+          </tr>
+          <% } %>
+
+          <tr>
+            <td colspan="4" style="text-align: right">
+              <strong>Subtotal:</strong>
+            </td>
+            <td><%= booking.subTotal %></td>
+          </tr>
+
+          <% if (booking.couponAmount > 0) { %>
+          <tr>
+            <td colspan="4" style="text-align: right">
+              <strong>Coupon Discount:</strong>
+            </td>
+            <td>-<%= booking.couponAmount %></td>
+          </tr>
+          <% } %> <% if (booking.advancePayment > 0) { %>
+          <tr>
+            <td colspan="4" style="text-align: right">
+              <strong>Advance Payment:</strong>
+            </td>
+            <td>-<%= booking.advancePayment %></td>
+          </tr>
+          <% } %>
+
+          <tr>
+            <td colspan="4" style="text-align: right">
+              <strong>Remaining Balance:</strong>
+            </td>
+            <td>
+              <%= parseFloat(booking.subTotal) -
+              parseFloat(booking.advancePayment) - (booking.couponAmount > 0 ?
+              parseFloat(booking.couponAmount) : 0) %>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <% } %> <% } else { %>
+      <table class="slot-details">
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Quantity</th>
+            <th>Price</th>
+            <th>Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><%= booking.theatreName %></td>
+            <td>-</td>
+            <td>
+              <%= (booking.extraPersonPrice > 0) ?
+              parseFloat(booking.theatrePrice) -
+              parseFloat(booking.extraPersonPrice) : booking.theatrePrice %>
+            </td>
+            <td>
+              <%= (booking.extraPersonPrice > 0) ?
+              parseFloat(booking.theatrePrice) -
+              parseFloat(booking.extraPersonPrice) : booking.theatrePrice %>
+            </td>
+          </tr>
+          <tr>
+            <td><%= booking.occasionName %></td>
+            <td>-</td>
+            <td><%= booking.occasionPrice %></td>
+            <td><%= booking.occasionPrice %></td>
+          </tr>
+
+          <% if (Array.isArray(booking.products)) { %> <%
+          booking.products.forEach(function (product) { %>
+          <tr>
+            <td><%= product.name %>  <% if(product.type === 'cake'){ %> - <%= product.cakeType %><%}%></td>
+            <td>
+              <% if (product.type === 'cake' && parseFloat(product.quantity) ===
+              500) { %> 500g <% } else { %> <%= parseFloat(product.quantity) %>
+              <% } %>
+            </td>
+            <td><%= product.price %></td>
+            <td>
+              <% let productPrice = parseFloat(product.price); let totalPrice =
+              product.type === 'cake' && parseFloat(product.quantity) === 500 ?
+              productPrice : product.type === 'cake'
+              ?(parseFloat(product.quantity) * 2 ) * productPrice :
+              parseFloat(product.price); %> <%= totalPrice %>
+            </td>
+          </tr>
+          <% }); %> <% } %> <% if (booking.extraPersonPrice > 0 &&
+          booking.extraAddedPersons > 0) { %>
+          <tr>
+            <td colspan="3" style="text-align: right">
+              <strong
+                >Extra Person Price: <%= booking.extraAddedPersons %></strong
+              >
+            </td>
+            <td><%= booking.paymentRecord.extraPersonPrice %></td>
+          </tr>
+          <% } %>
+
+          <tr>
+            <td colspan="3" style="text-align: right">
+              <strong>Subtotal:</strong>
+            </td>
+            <td><%= booking.subTotal %></td>
+          </tr>
+
+          <% if (booking.couponAmount > 0) { %>
+          <tr>
+            <td colspan="3" style="text-align: right">
+              <strong>Coupon Discount:</strong>
+            </td>
+            <td>-<%= booking.couponAmount %></td>
+          </tr>
+          <% } %> <% if (booking.advancePayment > 0) { %>
+          <tr>
+            <td colspan="3" style="text-align: right">
+              <strong>Advance Payment:</strong>
+            </td>
+            <td>-<%= booking.advancePayment %></td>
+          </tr>
+          <% } %>
+
+          <tr>
+            <td colspan="3" style="text-align: right">
+              <strong>Remaining Balance:</strong>
+            </td>
+            <td>
+              <%= parseFloat(booking.subTotal) -
+              parseFloat(booking.advancePayment) - (booking.couponAmount > 0 ?
+              parseFloat(booking.couponAmount) : 0) %>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <% } %>
+
+      <p>
+        <em
+          >This computer-generated invoice does not require a stamp or
+          signature.</em
+        >
+      </p>
+    </div>
+  </body>
+</html>

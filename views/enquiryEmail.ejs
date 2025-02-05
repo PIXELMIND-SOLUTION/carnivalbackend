@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Enquiry Response</title>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        margin: 0;
+        padding: 0;
+        background-color: #f4f4f4;
+      }
+      .container {
+        max-width: 600px;
+        margin: 20px auto;
+        background-color: #ffffff;
+        padding: 20px;
+        border-radius: 8px;
+        box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+      }
+      .header {
+        background-color: #d3d3d3;
+        color: #fff;
+        text-align: center;
+        padding: 10px;
+        border-radius: 8px 8px 0 0;
+      }
+      .header img {
+        max-width: 100px;
+      }
+      .content {
+        padding: 20px;
+      }
+      .content h2 {
+        color: #333;
+        font-size: 24px;
+      }
+      .content p {
+        color: #666;
+        line-height: 1.6;
+      }
+      .label {
+        color: #017dc6;
+        font-weight: bold;
+      }
+      .footer {
+        text-align: center;
+        padding: 10px;
+        color: #777;
+        background-color: #f9f9f9;
+        border-radius: 0 0 8px 8px;
+      }
+      .footer a {
+        color: #017dc6;
+        text-decoration: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <div class="header">
+        <div>
+          <img
+            src="http://193.203.160.181:3014/static/media/carnival_footer_logo-2-removebg-preview.ef02ec882aa941fe6139.png"
+          />
+        </div>
+        <div>
+          <h1>Let's Get In Touch</h1>
+          <p>
+            4th floor, Garden View Enclave, Carnival Castle, Plot No.16, behind
+            Pista House, Kondapur, Hyderabad, Telangana 500084
+          </p>
+        </div>
+      </div>
+      <div class="content">
+        <h2>Enquiry Details</h2>
+        <p><span class="label">Name:</span> <%= name %></p>
+        <p><span class="label">Email:</span> <%= email %></p>
+        <p><span class="label">Number:</span> <%= mobileNumber %></p>
+        <p><span class="label">Event Name:</span> <%= eventName %></p>
+        <p><span class="label">Description:</span> <%= description %></p>
+      </div>
+      <div class="footer">
+        <p>
+          Feel free to reach out manually at
+          <a href="tel:+9059382797">+91 9059382797</a>
+        </p>
+        <p>
+          Best regards,<br />The
+          <strong style="color: #82e510">Carnival Castle</strong> Team
+        </p>
+      </div>
+    </div>
+  </body>
+</html>
