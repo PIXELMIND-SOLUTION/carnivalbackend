@@ -140,6 +140,38 @@ exports.getAllstaff = async function (req, res) {
   }
 };
 
+
+// get staff count
+exports.getStaffCount = async function (req, res) {
+  try {
+    let condition = {};
+    let regex = new RegExp(req.query.searchQuery, "i");
+
+    // If there's a search query, apply it to the name or email fields
+    if (req.query.searchQuery !== "") { 
+      condition = {
+        $or: [{ name: regex }, { email: regex }],
+      };
+    }
+
+    // Use countDocuments to get the count of staff matching the condition
+    const staffCount = await staffModel.countDocuments(condition);
+
+    return res.status(200).json({
+      success: true,
+      message: "Staff count has been retrieved",
+      staffCount: staffCount,
+    });
+  } catch (err) {
+    console.log(err);
+    return res.status(400).json({
+      success: false,
+      message: "Something went wrong",
+    });
+  }
+};
+
+
 // delete staff
 exports.deletestaff = async function (req, res) {
   try {

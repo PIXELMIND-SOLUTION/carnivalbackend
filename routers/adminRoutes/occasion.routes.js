@@ -20,7 +20,6 @@ occasionRoutes.post(
 // getall home sliders
 occasionRoutes.post(
   "/getalloccasions",
-  verifyAdminToken,
   upload_occasionImg.none(),
   occasioncontroller.getAlloccasions
 );

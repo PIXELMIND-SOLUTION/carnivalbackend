@@ -11,6 +11,11 @@ const productModel = require("../../model/product");
 const categoryModel = require("../../model/category");
 const ObjectId = mongoose.Types.ObjectId;
 const posordersModel = require("../../model/order");
+const { generateInvoicePDF } = require("../../utils/invoiceGenerator");
+const PDFDocument = require('pdfkit');
+const fs = require('fs');
+
+
 
 // dashbaord
 exports.getdashboard = async function (req, res) {
@@ -316,6 +321,8 @@ exports.getallbookings = async function (req, res) {
           transactionId: 1,
           transactionStatus: 1,
           logCreatedDate: 1,
+          extraAddedPersons: 1,  // Include extraAddedPersons in the projection
+
         },
       },
     ];
@@ -377,6 +384,529 @@ exports.getallbookings = async function (req, res) {
     res.status(400).json({ success: false, message: "Something went wrong" });
   }
 };
+
+
+// GET TODAY'S BOOKINGS
+exports.getTodaysBookings = async function (req, res) {
+  try {
+    // Get today's date range in ISO
+    const today = new Date("2025-05-07");
+    const startOfDay = new Date(today.setUTCHours(0, 0, 0, 0)).toISOString();
+    const endOfDay = new Date(today.setUTCHours(23, 59, 59, 999)).toISOString();
+
+    const condition = {
+      logCreatedDate: {
+        $gte: startOfDay,
+        $lte: endOfDay,
+      },
+    };
+
+    let pipeline = [
+      { $match: condition },
+      { $sort: { logCreatedDate: -1 } },
+      {
+        $lookup: {
+          from: "payments",
+          localField: "_id",
+          foreignField: "bookingId",
+          as: "payment",
+        },
+      },
+      {
+        $unwind: {
+          path: "$payment",
+          preserveNullAndEmptyArrays: true,
+        },
+      },
+      {
+        $addFields: {
+          transactionId: "$payment.transactionId",
+          transactionStatus: "$payment.transactionStatus",
+        },
+      },
+      {
+        $project: {
+          orderId: 1,
+          date: 1,
+          time: 1,
+          theatreId: 1,
+          theatreName: 1,
+          occasionId: 1,
+          occasionName: 1,
+          couponId: 1,
+          couponCode: 1,
+          planId: 1,
+          planName: 1,
+          planOfferPrice: 1,
+          slotId: 1,
+          slotDate: 1,
+          slotTime: 1,
+          theatrePrice: 1,
+          extraPersonPrice: 1,
+          gst: 1,
+          subTotal: 1,
+          totalPrice: 1,
+          userName: 1,
+          userEmail: 1,
+          userPhone: 1,
+          status: 1,
+          transactionId: 1,
+          transactionStatus: 1,
+          logCreatedDate: 1,
+          extraAddedPersons: 1,
+        },
+      },
+    ];
+
+    const data = await bookingModel.aggregate(pipeline);
+
+    return res.status(200).json({
+      success: true,
+      message: "Today's bookings retrieved successfully",
+      data,
+      downloadUrl: "http://localhost:5091/v1/carnivalApi/admin/booking/todayallbookings", // Full URL for CSV download
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(400).json({ success: false, message: "Something went wrong" });
+  }
+};
+
+
+
+
+// GET PENDING BOOKINGS COUNT
+exports.getPendingBookingsCount = async function (req, res) {
+  try {
+    const pendingCount = await bookingModel.countDocuments({ status: "pending" });
+
+    return res.status(200).json({
+      success: true,
+      message: "Pending bookings count retrieved successfully",
+      count: pendingCount,
+    });
+  } catch (err) {
+    console.error("Error fetching pending bookings count:", err);
+    return res.status(500).json({
+      success: false,
+      message: "Something went wrong while retrieving count",
+    });
+  }
+};
+
+
+// GET BOOKING_CONFIRMED BOOKINGS COUNT
+exports.getConfirmedBookingsCount = async function (req, res) {
+  try {
+    const confirmedCount = await bookingModel.countDocuments({ status: "booking-confirmed" });
+
+    return res.status(200).json({
+      success: true,
+      message: "Confirmed bookings count retrieved successfully",
+      count: confirmedCount,
+    });
+  } catch (err) {
+    console.error("Error fetching confirmed bookings count:", err);
+    return res.status(500).json({
+      success: false,
+      message: "Something went wrong while retrieving count",
+    });
+  }
+};
+
+
+// Controller for getting the cancelled bookings count
+exports.getallcancelledbookingsCount = async function (req, res) {
+  try {
+    // Query for cancelled bookings - assuming status for cancelled bookings is 'cancelled'
+    const cancelledBookingsCount = await bookingModel.countDocuments({
+      status: "cancelled",
+    });
+
+    // Respond with the count
+    return res.status(200).json({
+      success: true,
+      message: "Cancelled bookings count retrieved successfully",
+      count: cancelledBookingsCount,
+    });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({
+      success: false,
+      message: "Something went wrong while fetching cancelled bookings count",
+    });
+  }
+};
+
+
+
+// Controller for getting the completed bookings count
+exports.getallcompletedbookingsCount = async function (req, res) {
+  try {
+    // Query for completed bookings - assuming status for completed bookings is 'completed'
+    const completedBookingsCount = await bookingModel.countDocuments({
+      status: "completed",
+    });
+
+    // Respond with the count
+    return res.status(200).json({
+      success: true,
+      message: "Completed bookings count retrieved successfully",
+      count: completedBookingsCount,
+    });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({
+      success: false,
+      message: "Something went wrong while fetching completed bookings count",
+    });
+  }
+};
+
+
+
+exports.addQuery = async (req, res) => {
+  const { bookingId, query } = req.body;
+
+  if (!bookingId || !query) {
+    return res.status(400).json({
+      success: false,
+      message: "Booking ID and Query are required",
+    });
+  }
+
+  try {
+    // Find the booking by ID
+    const booking = await bookingModel.findById(bookingId);
+
+    if (!booking) {
+      return res.status(404).json({
+        success: false,
+        message: "Booking not found",
+      });
+    }
+
+    // Push the new query into the queries array
+    booking.queries.push({
+      query: query,
+      createdAt: new Date(),
+    });
+
+    // Save the updated booking document
+    await booking.save();
+
+    return res.status(200).json({
+      success: true,
+      message: "Query successfully added to the booking",
+    });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({
+      success: false,
+      message: "Error saving the query",
+    });
+  }
+};
+
+
+
+
+
+//get most booked theater
+exports.getMostBookedTheatre = async function (req, res) {
+  try {
+    const result = await bookingModel.aggregate([
+      {
+        $addFields: {
+          month: { $month: { $toDate: "$logCreatedDate" } },
+          year: { $year: { $toDate: "$logCreatedDate" } },
+          revenue: { $ifNull: ["$totalPrice", 0] }, // ✅ Using totalPrice now
+        },
+      },
+      {
+        $group: {
+          _id: {
+            month: "$month",
+            year: "$year",
+            theatreId: "$theatreId",
+            theatreName: "$theatreName",
+          },
+          totalBookings: { $sum: 1 },
+          totalRevenue: { $sum: "$revenue" },
+        },
+      },
+      {
+        $sort: {
+          "_id.year": 1,
+          "_id.month": 1,
+          totalBookings: -1,
+        },
+      },
+      {
+        $group: {
+          _id: {
+            year: "$_id.year",
+            month: "$_id.month",
+          },
+          topTheatre: {
+            $first: {
+              theatreId: "$_id.theatreId",
+              theatreName: "$_id.theatreName",
+              totalBookings: "$totalBookings",
+              totalRevenue: "$totalRevenue",
+            },
+          },
+        },
+      },
+      {
+        $addFields: {
+          monthNames: [
+            "", "January", "February", "March", "April", "May", "June",
+            "July", "August", "September", "October", "November", "December"
+          ],
+        },
+      },
+      {
+        $addFields: {
+          monthName: { $arrayElemAt: ["$monthNames", "$_id.month"] },
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          month: "$_id.month",
+          monthName: 1,
+          year: "$_id.year",
+          theatreId: "$topTheatre.theatreId",
+          theatreName: "$topTheatre.theatreName",
+          totalBookings: "$topTheatre.totalBookings",
+          totalRevenue: "$topTheatre.totalRevenue",
+        },
+      },
+      {
+        $sort: { year: -1, month: -1 },
+      },
+    ]);
+
+    return res.status(200).json({
+      success: true,
+      message: "Monthly top theatres fetched successfully",
+      data: result,
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({
+      success: false,
+      message: "Server error while fetching monthly top theatres",
+    });
+  }
+};
+
+
+exports.getMostDemandedCakes = async function (req, res) {
+  try {
+    const result = await bookingModel.aggregate([
+      {
+        $unwind: "$products"
+      },
+      {
+        $match: {
+          "products.type": "cake"
+        }
+      },
+      {
+        $addFields: {
+          month: { $month: { $toDate: "$logCreatedDate" } },
+          year: { $year: { $toDate: "$logCreatedDate" } }
+        }
+      },
+      {
+        $group: {
+          _id: {
+            month: "$month",
+            year: "$year",
+            cakeId: "$products._id",
+            cakeName: "$products.name",
+            cakePrice: "$products.price"
+          },
+          totalRevenue: { $sum: "$products.price" },
+          bookings: { $addToSet: "$_id" } // count unique bookings
+        }
+      },
+      {
+        $addFields: {
+          totalBookings: { $size: "$bookings" }
+        }
+      },
+      {
+        $sort: {
+          "_id.year": 1,
+          "_id.month": 1,
+          totalRevenue: -1
+        }
+      },
+      {
+        $group: {
+          _id: {
+            year: "$_id.year",
+            month: "$_id.month"
+          },
+          topCake: {
+            $first: {
+              cakeId: "$_id.cakeId",
+              cakeName: "$_id.cakeName",
+              cakePrice: "$_id.cakePrice",
+              totalRevenue: "$totalRevenue",
+              totalBookings: "$totalBookings"
+            }
+          }
+        }
+      },
+      {
+        $addFields: {
+          monthNames: [
+            "", "January", "February", "March", "April", "May", "June",
+            "July", "August", "September", "October", "November", "December"
+          ]
+        }
+      },
+      {
+        $addFields: {
+          monthName: { $arrayElemAt: ["$monthNames", "$_id.month"] }
+        }
+      },
+      {
+        $project: {
+          _id: 0,
+          month: "$_id.month",
+          monthName: 1,
+          year: "$_id.year",
+          cakeId: "$topCake.cakeId",
+          cakeName: "$topCake.cakeName",
+          cakePrice: "$topCake.cakePrice",
+          totalRevenue: "$topCake.totalRevenue",
+          totalBookings: "$topCake.totalBookings"
+        }
+      },
+      {
+        $sort: { year: -1, month: -1 }
+      }
+    ]);
+
+    return res.status(200).json({
+      success: true,
+      message: "Most demanded cakes by revenue and bookings fetched",
+      data: result
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({
+      success: false,
+      message: "Error fetching most demanded cakes"
+    });
+  }
+};
+
+
+
+
+// generate invoice
+
+exports.generateInvoice = async (req, res) => {
+  try {
+    const { bookingId } = req.params;
+
+    // Fetch booking data by bookingId from the database (assuming MongoDB)
+    const booking = await bookingModel.findById(bookingId);
+
+    if (!booking) {
+      return res.status(404).json({ message: 'Booking not found' });
+    }
+
+    // Generate the invoice PDF using the utility function
+    const pdfBuffer = await generateInvoicePDF(booking);
+
+    // Set the response headers to indicate it's a PDF file
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename=${booking.orderId}_invoice.pdf`);
+
+    // Send the generated PDF buffer as a response
+    res.end(pdfBuffer);
+
+  } catch (error) {
+    console.error('Error generating invoice:', error);
+    res.status(500).json({ message: 'Internal Server Error' });
+  }
+};
+
+// GET SINGLE BOOKING BY bookingId
+exports.getsinglebooking = async function (req, res) {
+  const { bookingId } = req.params; // Get bookingId from the URL parameters
+  const { searchQuery } = req.query || req.body; // Optional search query (if needed)
+
+  try {
+    // Pipeline for aggregation
+    let pipeline = [
+      {
+        $match: { _id: new mongoose.Types.ObjectId(bookingId) }, // Match by bookingId
+      },
+      {
+        $lookup: {
+          from: "payments",
+          localField: "_id",
+          foreignField: "bookingId",
+          as: "payment",
+        },
+      },
+      {
+        $unwind: {
+          path: "$payment",
+          preserveNullAndEmptyArrays: true,
+        },
+      },
+      {
+        $addFields: {
+          transactionId: "$payment.transactionId",
+          transactionStatus: "$payment.transactionStatus",
+        },
+      },
+    ];
+
+    // Optional search query filter if provided (you can adjust if needed for more flexibility)
+    if (searchQuery) {
+      pipeline.push({
+        $match: {
+          $or: [
+            { theatreName: { $regex: new RegExp(searchQuery, "i") } },
+            { userName: { $regex: new RegExp(searchQuery, "i") } },
+            { userPhone: { $regex: new RegExp(searchQuery, "i") } },
+            { orderId: { $regex: new RegExp(searchQuery, "i") } },
+            { occasionName: { $regex: new RegExp(searchQuery, "i") } },
+            { status: { $regex: new RegExp(searchQuery, "i") } },
+          ],
+        },
+      });
+    }
+
+    const data = await bookingModel.aggregate(pipeline);
+
+    if (data.length === 0) {
+      return res
+        .status(404)
+        .json({ success: false, message: "Booking not found" });
+    }
+
+    // Return the full booking data without restricting specific fields
+    return res
+      .status(200)
+      .json({ success: true, message: "Booking data retrieved successfully", data: data[0] });
+
+  } catch (err) {
+    console.log(err);
+    return res.status(400).json({ success: false, message: "Something went wrong" });
+  }
+};
+
 
 //cancell booking
 // exports.cancellbooking = async function (req, res) {
@@ -713,6 +1243,10 @@ exports.getbookingbyid = async function (req, res) {
         $addFields: {
           transactionId: "$payment.transactionId",
           transactionStatus: "$payment.transactionStatus",
+          totalExtraPersonPrice: { $ifNull: ["$totalExtraPersonPrice", 0] },  // Default to 0 if not present
+          extraAddedPersons: { $ifNull: ["$extraAddedPersons", 0] },  // Default to 0 if not present
+
+
         },
       },
       {
@@ -764,6 +1298,8 @@ exports.getbookingbyid = async function (req, res) {
           oneandhalfslotPrice: 1,
           onehalfanhourExtraPersonPrice: 1,
           couponAmount: 1,
+          extraAddedPersons: 1,
+          totalExtraPersonPrice: 1,  // Include totalExtraPersonPrice in the projection
         },
       },
     ]);
@@ -2427,3 +2963,465 @@ exports.updatetransacrionstatusinthebooking = async function (req, res) {
     res.status(400).json({ success: false, message: "Something went wrong" });
   }
 };
+
+
+
+
+// Controller to update the booking time
+exports.updateTimeController = async function (req, res) {
+  try {
+    const { bookingId } = req.params;
+    const { newTime } = req.body; // e.g., "1:00 PM - 4:00 PM"
+
+    const istDateTime = DateTime.now().setZone("Asia/Kolkata");
+    const logDate = istDateTime.toISO({ includeOffset: true });
+
+    const booking = await bookingModel.findById(bookingId);
+    if (!booking) {
+      return res.status(404).json({ success: false, message: "Booking not found" });
+    }
+
+    const requestedDate = booking.date?.trim();
+    const requestedTime = newTime?.trim();
+
+    // Log check
+    console.log("Checking for time conflicts on:", requestedDate, requestedTime);
+
+    // Find bookings on same date with new time (excluding current one)
+    const conflictingBookings = await bookingModel.find({
+      date: requestedDate,
+      time: requestedTime,
+      _id: { $ne: bookingId },
+    });
+
+    if (conflictingBookings.length > 0) {
+      return res.status(400).json({
+        success: false,
+        message: "The selected time slot on this date is already booked. Please choose a different time.",
+        conflictingBookings,
+      });
+    }
+
+    // If time slot is available, update the booking
+    booking.time = requestedTime;
+    booking.logModifiedDate = logDate;
+    await booking.save();
+
+    return res.status(200).json({
+      success: true,
+      message: "Time updated successfully",
+      booking,
+    });
+  } catch (err) {
+    console.error("Error updating booking time:", err);
+    return res.status(500).json({ success: false, message: "Internal server error" });
+  }
+
+};
+
+
+exports.updateBookingDateController = async (req, res) => {
+  try {
+    const { bookingId } = req.params;
+    const { newDate } = req.body; // Format: "YYYY-MM-DD"
+
+    const istDateTime = DateTime.now().setZone("Asia/Kolkata");
+    const logDate = istDateTime.toISO({ includeOffset: true });
+
+    const booking = await bookingModel.findById(bookingId);
+    if (!booking) {
+      return res.status(404).json({ success: false, message: "Booking not found" });
+    }
+
+    const requestedTime = booking.time?.trim();
+    const requestedDate = newDate?.trim();
+
+    // Log check
+    console.log("Checking for conflicts on:", requestedDate, requestedTime);
+
+    // Find all bookings on same date and time except the current booking
+    const existingBookings = await bookingModel.find({
+      date: requestedDate,
+      time: requestedTime,
+      _id: { $ne: bookingId },
+    });
+
+    if (existingBookings.length > 0) {
+      return res.status(400).json({
+        success: false,
+        message: "The selected date with the same time slot is already booked. Please choose another date or time.",
+        conflictingBookings: existingBookings, // sending all conflicting bookings
+      });
+    }
+
+    // No conflict, proceed with update
+    booking.date = requestedDate;
+    booking.logModifiedDate = logDate;
+    await booking.save();
+
+    return res.status(200).json({
+      success: true,
+      message: "Date updated successfully",
+      booking,
+    });
+  } catch (err) {
+    console.error("Error updating booking date:", err);
+    return res.status(500).json({ success: false, message: "Internal server error" });
+  }
+};
+
+
+
+// PUT /api/bookings/:bookingId/occasion
+exports.updateBookingOccasion = async (req, res) => {
+  const { bookingId } = req.params;
+  const { occasionId } = req.body;
+
+  try {
+    // Booking ko find karna aur occasionId ko populate karna
+    const booking = await bookingModel.findById(bookingId).populate('occasionId');
+
+    if (!booking) {
+      return res.status(404).json({ message: "Booking not found" });
+    }
+
+    // Occasion ki details update karna
+    booking.occasionId = occasionId;
+    booking.occasionName = booking.occasionId.name;  // Occasion ka name
+    booking.occasionPrice = booking.occasionId.price;  // Occasion ka price
+
+    // Save the updated booking
+    await booking.save();
+
+    res.status(200).json({
+      message: "Occasion updated successfully",
+      booking
+    });
+  } catch (error) {
+    console.error("Error updating occasion:", error);
+    res.status(500).json({ error: "Server error" });
+  }
+};
+
+
+
+// PUT /api/bookings/:bookingId/plan
+exports.updateBookingPlan = async (req, res) => {
+  const { bookingId } = req.params;
+  const { planId } = req.body;
+
+  try {
+    // Booking ko find karna aur planId ko populate karna
+    const booking = await bookingModel.findById(bookingId).populate('planId');
+
+    if (!booking) {
+      return res.status(404).json({ message: "Booking not found" });
+    }
+
+    // Plan ki details update karna
+    booking.planId = planId;
+
+    // Plan details populate karne ke liye pehle fetch karo
+    const selectedPlan = await planModel.findById(planId);
+
+    if (!selectedPlan) {
+      return res.status(404).json({ message: "Plan not found" });
+    }
+
+    booking.planName = selectedPlan.name;
+    booking.planPrice = selectedPlan.price;
+
+    // Save the updated booking
+    await booking.save();
+
+    res.status(200).json({
+      message: "Plan updated successfully",
+      booking
+    });
+  } catch (error) {
+    console.error("Error updating plan:", error);
+    res.status(500).json({ error: "Server error" });
+  }
+};
+
+
+exports.updateBookingTheater = async (req, res) => {
+  const { bookingId } = req.params;
+  const { theatreId } = req.body;
+
+  try {
+    // 1. Find the booking
+    const booking = await bookingModel.findById(bookingId).populate('theatreId');
+
+    if (!booking) {
+      return res.status(404).json({ message: "Booking not found" });
+    }
+
+    // 2. Find the new theater
+    const selectedTheater = await theatreModel.findById(theatreId);
+
+    if (!selectedTheater) {
+      return res.status(404).json({ message: "Theater not found" });
+    }
+
+    // Update the booking with selected theater details
+    booking.theatreId = theatreId;
+    booking.theatreName = selectedTheater.name;
+    booking.theatrePrice = selectedTheater.price;
+    booking.theatreBatchType = selectedTheater.batchType; // Add any other fields that need to be updated
+    booking.extraPersonPrice = selectedTheater.extraPersonprice;
+    booking.theatreImage = selectedTheater.image; // Add the image field to be updated
+
+    // 4. Save the updated booking
+    await booking.save();
+
+    res.status(200).json({
+      message: "Theater updated successfully",
+      booking
+    });
+  } catch (error) {
+    console.error("Error updating theater:", error);
+    res.status(500).json({ error: "Server error" });
+  }
+};
+
+//update booking status
+exports.updateBookingStatuss = async (req, res) => {
+  const { bookingId } = req.params;
+  const { status } = req.body; // Assuming status will be passed in the request body
+
+  try {
+    // 1. Find the booking
+    const booking = await bookingModel.findById(bookingId);
+
+    if (!booking) {
+      return res.status(404).json({ message: "Booking not found" });
+    }
+
+    // 2. Update the booking status
+    booking.status = status; // Update the status with the new value passed in the request body
+
+    // 3. Save the updated booking
+    await booking.save();
+
+    res.status(200).json({
+      message: "Booking status updated successfully",
+      booking
+    });
+  } catch (error) {
+    console.error("Error updating booking status:", error);
+    res.status(500).json({ error: "Server error" });
+  }
+};
+
+
+
+
+//update booking products
+// PUT /api/bookings/:bookingId/products
+// PUT /api/bookings/:bookingId/products
+exports.updateBookingProducts = async (req, res) => {
+  const { bookingId } = req.params;
+  const { products } = req.body; // Array of { _id, quantity }
+
+  try {
+    const booking = await bookingModel.findById(bookingId);
+    if (!booking) {
+      return res.status(404).json({ message: "Booking not found" });
+    }
+
+    // Clone existing products
+    let updatedProducts = [...booking.products];
+
+    // Loop through each product in the request body
+    for (let item of products) {
+      const foundProduct = await productModel.findById(item._id);
+      if (!foundProduct) continue;
+
+      const index = updatedProducts.findIndex(
+        (p) => p._id.toString() === item._id.toString()
+      );
+
+      const price = parseFloat(foundProduct.price) || 0;
+      const isCake = foundProduct.type === "cake";
+      const quantity = item.quantity;
+      const totalPrice = isCake
+        ? price * (quantity / 500)
+        : price * quantity;
+
+      if (index !== -1) {
+        // If the product exists, update it
+        updatedProducts[index].quantity = quantity;
+        updatedProducts[index].price = price;
+        updatedProducts[index].totalPrice = totalPrice;
+        updatedProducts[index].type = foundProduct.type;
+      } else {
+        // If the product doesn't exist, add it
+        updatedProducts.push({
+          _id: foundProduct._id,
+          quantity,
+          price,
+          totalPrice,
+          type: foundProduct.type,
+        });
+      }
+    }
+
+    // Recalculate product total after updating the products
+    const productTotal = updatedProducts.reduce((sum, p) => {
+      const unitPrice = parseFloat(p.price) || 0;
+      const quantity = p.quantity || 0;
+
+      if (p.type === "cake") {
+        return sum + (p.totalPrice || unitPrice * (quantity / 500));
+      } else {
+        return sum + (p.totalPrice || unitPrice * quantity);
+      }
+    }, 0);
+
+    // Add other charges like theatre, occasion, and extra persons
+    const theatreCharge = booking.theatrePrice || 0;
+    const occasionCharge = booking.occasionPrice || 0;
+    const extraPersons =
+      (booking.extraAddedPersonsForTheatre || 0) *
+      (booking.extraPersonPrice || 0);
+
+    // Calculate the new subTotal and totalPrice
+    const subTotal = productTotal + theatreCharge + occasionCharge + extraPersons;
+
+    // Update the booking with the new products and prices
+    booking.products = updatedProducts;
+    booking.markModified("products");
+
+    booking.subTotal = subTotal;
+    booking.totalPrice = subTotal;
+
+    // Save the updated booking
+    await booking.save();
+
+    return res.status(200).json({
+      message: "Products updated successfully",
+      booking,
+    });
+  } catch (error) {
+    console.error("Error updating products:", error);
+    return res.status(500).json({ message: "Server error" });
+  }
+};
+
+
+
+// PUT /api/bookings/:bookingId/type
+exports.updateBookingType = async (req, res) => {
+  const { bookingId } = req.params;
+  const { type } = req.body;
+
+  try {
+    // Find the booking by ID
+    const booking = await bookingModel.findById(bookingId);
+
+    if (!booking) {
+      return res.status(404).json({ success: false, message: "Booking not found" });
+    }
+
+    // Update the type
+    booking.type = type;
+
+    // Save the updated booking
+    await booking.save();
+
+    return res.status(200).json({
+      success: true,
+      message: "Booking type updated successfully",
+      booking,
+    });
+  } catch (error) {
+    console.error("Error updating booking type:", error);
+    return res.status(500).json({ success: false, message: "Server error" });
+  }
+};
+
+
+
+exports.removeBooking = async function (req, res) {
+  try {
+    const { bookingId } = req.body; // Extract the bookingId from the request body
+
+    // Check if the bookingId is provided
+    if (!bookingId) {
+      return res.status(400).json({ success: false, message: "Booking ID is required." });
+    }
+
+    // Step 1: Delete the booking document from the booking collection
+    const booking = await bookingModel.findByIdAndDelete(bookingId);
+
+    if (!booking) {
+      return res.status(404).json({ success: false, message: "Booking not found." });
+    }
+
+    // Step 2: Optionally, delete related payment records
+    await paymentModel.deleteMany({ bookingId });
+
+    // Step 3: Optionally, delete related product records (if required)
+    await productModel.updateMany(
+      { bookingId },
+      { $pull: { bookings: bookingId } }
+    );
+
+    // Step 4: Optionally, delete related theatre or slot data if necessary
+    // (Be careful with cascading deletes if the data is critical)
+
+    // Return success response
+    return res.status(200).json({
+      success: true,
+      message: "Booking removed successfully.",
+    });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ success: false, message: "Something went wrong." });
+  }
+};
+
+
+exports.getBookingsByDate = async function (req, res) {
+  try {
+    const { date, theatreName } = req.body; // Extract date and theatreName from the request body
+
+    // Validate the provided date
+    if (!date) {
+      return res.status(400).json({ success: false, message: "Date is required." });
+    }
+
+    // Ensure the date is in the correct format (YYYY-MM-DD)
+    const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
+    if (!dateRegex.test(date)) {
+      return res.status(400).json({ success: false, message: "Invalid date format. Use YYYY-MM-DD." });
+    }
+
+    // Query to find bookings that match the exact date and theatreName
+    const query = { date: date };
+    if (theatreName) {
+      query.theatreName = theatreName; // Include theatreName filter if provided
+    }
+
+    // Query the database to find bookings that match the filters
+    const bookings = await bookingModel.find(query);
+
+    if (bookings.length === 0) {
+      return res.status(404).json({ success: false, message: "No bookings found for this date and theatre." });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Bookings fetched successfully.",
+      data: bookings,
+    });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ success: false, message: "Something went wrong." });
+  }
+};
+
+
+
+

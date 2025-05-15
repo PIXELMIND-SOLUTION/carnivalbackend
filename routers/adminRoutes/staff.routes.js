@@ -25,9 +25,14 @@ staffRoutes.put(
 
 staffRoutes.post(
   "/getAllstaff",
-  verifyAdminToken,
   upload_staff.none(),
   staffcontroller.getAllstaff
+);
+
+staffRoutes.post(
+  "/getAllstaffcount",
+  upload_staff.none(),
+  staffcontroller.getStaffCount
 );
 
 staffRoutes.delete(

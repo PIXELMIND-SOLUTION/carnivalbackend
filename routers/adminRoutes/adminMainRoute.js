@@ -132,19 +132,93 @@ adminRoute.post(
 //get all bookings
 adminRoute.post(
   "/booking/getallbookings",
-  verifyAdminToken,
   adminDashboardController.getallbookings
+);
+
+
+//get all bookings
+adminRoute.post(
+  "/booking/todayallbookings",
+  adminDashboardController.getTodaysBookings
+);
+
+
+
+//get all pending booking count
+adminRoute.post(
+  "/booking/getallpendingbookings",
+  adminDashboardController.getPendingBookingsCount
+);
+
+
+//get all pending booking count
+adminRoute.post(
+  "/booking/getallconfirmedbookings",
+  adminDashboardController.getConfirmedBookingsCount
+);
+
+
+//get all cancelled booking count
+adminRoute.post(
+  "/booking/getallcancelledbookings",
+  adminDashboardController.getallcancelledbookingsCount
+);
+
+
+//get all completed booking count
+adminRoute.post(
+  "/booking/getallcompletedbookingscount",
+  adminDashboardController.getallcompletedbookingsCount
+);
+
+
+//get all completed booking count
+adminRoute.post(
+  "/booking/addquery",
+  adminDashboardController.addQuery
+);
+
+
+
+//get all bookings
+adminRoute.post(
+  "/booking/getmostbookedtheatre",
+  adminDashboardController.getMostBookedTheatre
+);
+
+
+//get all bookings
+adminRoute.post(
+  "/booking/getmostdemandedcakes",
+  adminDashboardController.getMostDemandedCakes
+);
+
+//get all bookings
+adminRoute.post(
+  "/booking/getallbookingsbydate",
+  adminDashboardController.getBookingsByDate
+);
+
+//get all bookings
+adminRoute.post(
+  "/booking/getsinglebooking/:bookingId",
+  adminDashboardController.getsinglebooking
 );
 
 //getbookingbyid
 adminRoute.post(
   "/booking/getbookingbyid",
-  verifyAdminToken,
   adminDashboardController.getbookingbyid
 );
 adminRoute.post(
   "/booking/get-bookingbyid",
   adminDashboardController.getbookingbyid
+);
+
+//getbookingbyid
+adminRoute.delete(
+  "/booking/removebooking",
+  adminDashboardController.removeBooking
 );
 
 //cancell booking
@@ -157,7 +231,6 @@ adminRoute.put(
 //getall payments
 adminRoute.post(
   "/payments/getallpayments",
-  verifyAdminToken,
   adminDashboardController.getallpayments
 );
 
@@ -171,10 +244,67 @@ adminRoute.put(
   adminDashboardController.updatebookingstatus
 );
 
+
+//update booking status
+adminRoute.put(
+  "/booking/status/:bookingId",
+  adminDashboardController.updateBookingStatuss
+);
+
+//get invoice by bookingId
+adminRoute.post(
+  "/booking/invoice/:bookingId",
+  adminDashboardController.generateInvoice
+);
+
+
+//update booking timing
+adminRoute.put(
+  "/booking/updatetiming/:bookingId",
+  adminDashboardController.updateTimeController
+);
+
+
+//update booking timing
+adminRoute.put(
+  "/booking/updatedate/:bookingId",
+  adminDashboardController.updateBookingDateController
+);
+
+//update booking occasion
+adminRoute.put(
+  "/booking/updateoccasion/:bookingId",
+  adminDashboardController.updateBookingOccasion
+);
+
+//update booking type
+adminRoute.put(
+  "/booking/updatetype/:bookingId",
+  adminDashboardController.updateBookingType
+);
+
+
+//update booking theater
+adminRoute.put(
+  "/booking/updatetheater/:bookingId",
+  adminDashboardController.updateBookingTheater
+);
+
+//update booking theater
+adminRoute.put(
+  "/booking/updatebookingproducts/:bookingId",
+  adminDashboardController.updateBookingProducts
+);
+
+
+
+
+
+
+
 //completd bookings
 adminRoute.post(
   "/getallcompletedbookings",
-  verifyAdminToken,
   adminDashboardController.getallcompletedbookings
 );
 
@@ -195,7 +325,6 @@ adminRoute.post(
 //-------------------- Offline Booking ---------- Booking by admin -------------------------- //
 adminRoute.post(
   "/booking/addbooking",
-  verifyAdminToken,
   adminBookingController.addbooking
 );
 
@@ -229,7 +358,6 @@ adminRoute.delete(
 // update the extraperson addon prices || nofperson * extrapersonprice = addOnPersonsPrice
 adminRoute.put(
   "/booking/update",
-  verifyAdminToken,
   extrapersonsController.updatebookingforextrapersons
 );
 
@@ -260,7 +388,6 @@ adminRoute.put(
 //06-11-2024
 adminRoute.post(
   "/booking/confirmedbookings",
-  verifyAdminToken,
   bookingconfirmedController.getallconfirmedbookingsforadmin
 );
 

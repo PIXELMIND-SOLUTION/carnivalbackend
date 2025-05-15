@@ -47,16 +47,13 @@ const sendMail = async (mailOptions) => {
   }
 };
 
-//1step: - add  booking
 exports.addbooking = async function (req, res) {
   try {
     const istDateTime = DateTime.now().setZone("Asia/Kolkata");
     const logDate = istDateTime.toISO({ includeOffset: true });
 
     // Calculate expiry date (15 minutes after logModifiedDate)
-    const expiryDateTime = istDateTime
-      .plus({ minutes: 15 })
-      .toISO({ includeOffset: true });
+    const expiryDateTime = istDateTime.plus({ minutes: 15 }).toISO({ includeOffset: true });
 
     // Fetch the theatre details
     const theatre = await theatreModel.findOne(
@@ -72,21 +69,9 @@ exports.addbooking = async function (req, res) {
         )
       : null;
 
-    // if admin books
+    // Fetch admin and staff details based on the user making the booking
     const admin = await adminModel.findOne({ _id: req.userId }, { name: 1 });
-    console.log("admin ID-----------------------:", req.userId);
-    console.log(
-      "admin Name:------------------",
-      admin ? admin.name : "admin name not found"
-    );
-
-    // if staff books
     const staff = await staffModel.findOne({ _id: req.userId }, { name: 1 });
-    console.log("Staff ID------------------:", req.userId);
-    console.log(
-      "Staff Name------------------:",
-      staff ? staff.name : "Staff name not found"
-    );
 
     const count = await bookingModel.countDocuments();
     const data = await bookingModel.findOne().sort({ _id: -1 });
@@ -96,6 +81,15 @@ exports.addbooking = async function (req, res) {
     const orderId = "CRNVL" + cId;
 
     let bookingObj;
+
+    // Default extraAddedPersons and extraPersonPrice to 0 if not provided
+    const extraAddedPersons = req.body.extraAddedPersons || 0;
+    const extraPersonPrice = req.body.extraPersonPrice || 399; // Default to 399 if not provided
+    const totalExtraPersonPrice = extraAddedPersons * extraPersonPrice; // Ensure this is calculated
+
+    // Calculate remaining amount
+    const advancePayment = req.body.advancePayment || 0;
+    const remainingAmount = req.body.totalPrice - advancePayment;
 
     if (req.body.bookingId) {
       // Update existing booking
@@ -107,7 +101,6 @@ exports.addbooking = async function (req, res) {
         theatrePrice: req.body.theatrePrice,
         couponId: req.body.couponId || null,
         couponCode: coupon ? coupon.couponCode : "",
-        // couponAmount: coupon ? coupon.amount : 0,
         couponAmount: req.body.couponAmount,
         totalPrice: req.body.totalPrice,
         userName: req.body.userName,
@@ -115,9 +108,11 @@ exports.addbooking = async function (req, res) {
         userPhone: req.body.userPhone,
         decoration: req.body.decoration,
         noOfPersons: req.body.noOfPersons,
-        extraPersonPrice: req.body.extraPersonPrice,
-        advancePayment: req.body.advancePayment,
-        //
+        extraPersonPrice: extraPersonPrice,
+        totalExtraPersonPrice: totalExtraPersonPrice,
+        extraAddedPersons: extraAddedPersons,
+        advancePayment: advancePayment,
+        remainingAmount: remainingAmount,
         adminId: admin ? req.userId : null,
         adminName: admin ? admin.name : "",
         staffId: staff ? req.userId : null,
@@ -172,7 +167,6 @@ exports.addbooking = async function (req, res) {
         theatrePrice: theatre ? theatre.offerPrice : 0,
         couponId: req.body.couponId || null,
         couponCode: coupon ? coupon.couponCode : "",
-        // couponAmount: coupon ? coupon.amount : 0,
         couponAmount: req.body.couponAmount,
         totalPrice: req.body.totalPrice,
         type: req.body.type,
@@ -183,9 +177,11 @@ exports.addbooking = async function (req, res) {
         decoration: req.body.decoration,
         noOfPersons: req.body.noOfPersons,
         age: req.body.age,
-        extraPersonPrice: req.body.extraPersonPrice,
-        advancePayment: req.body.advancePayment,
-        //
+        extraPersonPrice: extraPersonPrice,
+        totalExtraPersonPrice: totalExtraPersonPrice,
+        extraAddedPersons: extraAddedPersons,
+        advancePayment: advancePayment,
+        remainingAmount: remainingAmount,
         adminId: admin ? req.userId : null,
         adminName: admin ? admin.name : "",
         staffId: staff ? req.userId : null,
@@ -196,6 +192,7 @@ exports.addbooking = async function (req, res) {
         logModifiedDate: logDate,
         expiryDateTime: expiryDateTime,
       });
+
       // Save the new booking
       await bookingObj.save();
 
@@ -213,10 +210,41 @@ exports.addbooking = async function (req, res) {
       await userObj.save();
     }
 
+    // Fetch product details if any productId is provided in the request
+    const productDetails = req.body.products || [];
+
+    // Response including remainingAmount and product details
     res.status(200).json({
       success: true,
       message: "Booking processed successfully",
       bookingId: bookingObj ? bookingObj._id : req.body.bookingId,
+      orderId: orderId,
+      theatreName: theatre ? theatre.name : "",
+      userName: req.body.userName,
+      userEmail: req.body.userEmail,
+      userPhone: req.body.userPhone,
+      totalPrice: req.body.totalPrice,
+      couponCode: coupon ? coupon.couponCode : null,
+      couponAmount: req.body.couponAmount,
+      remainingAmount: remainingAmount,
+      totalExtraPersonPrice: totalExtraPersonPrice,
+      extraAddedPersons: extraAddedPersons,
+      extraPersonPrice: extraPersonPrice,
+      advancePayment: req.body.advancePayment,
+      decoration: req.body.decoration,
+      status: req.body.status,
+      paymentType: req.body.paymentType,
+      cashType: req.body.cashType,
+      logCreatedDate: logDate,
+      logModifiedDate: logDate,
+      expiryDateTime: expiryDateTime,
+      noOfPersons: req.body.noOfPersons,
+      age: req.body.age,
+      adminId: admin ? req.userId : null,
+      adminName: admin ? admin.name : "",
+      staffId: staff ? req.userId : null,
+      staffName: staff ? staff.name : "",
+      products: productDetails, // Include product details in the response
     });
   } catch (err) {
     console.log(err);

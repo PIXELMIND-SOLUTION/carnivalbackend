@@ -23,7 +23,6 @@ theatreRoutes.post(
 //getall theatres
 theatreRoutes.post(
   "/getalltheatre",
-  verifyAdminToken,
   upload_theatreImg.none(),
   Theatre.getAlltheatres
 );

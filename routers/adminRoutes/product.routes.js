@@ -20,8 +20,14 @@ productRoutes.post(
 // getall products
 productRoutes.post(
   "/getallproducts",
-  verifyAdminToken,
   upload_productImg.none(),
+  Product.getAllproducts
+);
+
+
+// getall products
+productRoutes.post(
+  "/getAllProductsWithDetails",
   Product.getAllproducts
 );
 

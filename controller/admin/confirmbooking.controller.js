@@ -93,6 +93,8 @@ exports.getallconfirmedbookingsforadmin = async function (req, res) {
           type: 1,
           decoration: 1,
           advancePayment: 1,
+          queries: 1,  // Include queries field in the projection
+
         },
       },
     ];
@@ -165,6 +167,8 @@ exports.getallconfirmedbookingsforadmin = async function (req, res) {
         transactionId: val.transactionId,
         transactionStatus: val.transactionStatus,
         couponAmount: val.couponAmount,
+        queries: val.queries || null,  // Add queries to the output
+
       };
 
       confirmedBookingExcell.push(obj);
@@ -206,6 +210,8 @@ exports.getallconfirmedbookingsforadmin = async function (req, res) {
           confirmedproductsListExcell.push({
             orderId: val.orderId,
             products: productList,
+            queries: val.queries || [], // ✅ Add this line
+
           });
         }
       })

@@ -17,7 +17,6 @@ plansRoutes.post(
 
 plansRoutes.post(
   "/getallplans",
-  verifyAdminToken,
   upload_planImg.none(),
   planscontroller.getAllplans
 );

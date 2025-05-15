@@ -10,7 +10,6 @@ const { verifyAdminToken } = require("../../middleware/verifyToken");
 
 newbookingAdminRoutes.post(
   "/addbooking",
-  verifyAdminToken,
   newbookgAdminController.addbooking
 );
 

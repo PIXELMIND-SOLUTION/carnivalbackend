@@ -82,6 +82,10 @@ const booking = new mongoose.Schema({
     type: mongoose.Schema.Types.ObjectId,
   },
 
+  theatreId: {
+    type: mongoose.Schema.Types.ObjectId,
+  },
+
   noOfPersons: {
     type: Number,
   },
@@ -125,6 +129,12 @@ const booking = new mongoose.Schema({
   cancellReason: {
     type: String,
   },
+  queries: [
+    {
+      query: { type: String, },
+      createdAt: { type: Date, default: Date.now },
+    },
+  ],
   status: {
     type: String,
     enum: [
@@ -238,6 +248,9 @@ const booking = new mongoose.Schema({
     type: Number,
     default: 0,
   },
+  extraPersonPrice: { type: Number, default: 399 }, // Default value
+  totalExtraPersonPrice: { type: Number, default: 0 }, // Default value
+  noOfExtraPerson: { type: Number, default: 0 }, // Default value
   create_type: {
     type: String,
     enum: ["web", "admin"],

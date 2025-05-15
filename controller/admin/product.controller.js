@@ -291,3 +291,29 @@ exports.getPRODUCTBYID = async function (req, res) {
     res.status(500).json({ success: false, message: "Something went wrong" });
   }
 };
+
+
+
+// Get all products with complete details (no filters)
+exports.getAllProductsWithDetails = async (req, res) => {
+  try {
+    const products = await Product.find({})
+      .populate("categoryId")        // Optional: populate category
+      .populate("createdBy")         // Optional: populate who created the product
+      .sort({ logCreatedDate: -1 }); // Latest products first
+
+    return res.status(200).json({
+      success: true,
+      message: "All products fetched successfully",
+      count: products.length,
+      products,
+    });
+  } catch (error) {
+    console.error("Error fetching all products:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Server error while fetching products",
+    });
+  }
+};
+
