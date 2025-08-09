@@ -11,14 +11,15 @@ const theatre = new mongoose.Schema({
   //   type: Array,
   //   default: "",
   // },
-  image: {
-    type: String,
-    default: "",
-  },
+  image: [String], // ✅ support multiple image paths
   price: {
     type: Number,
     trim: true,
     default: "",
+  },
+   address: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "Address",
   },
   offerPrice: {
     type: Number,
@@ -38,6 +39,14 @@ const theatre = new mongoose.Schema({
   features: {
     type: Array,
   },
+   availableSlots: [
+    {
+      fromTime: { type: String, required: true },
+      toTime: { type: String, },
+      isBooked: { type: Boolean, default: false },
+      isActive: { type: Boolean, default: true },
+    }
+  ],
   extraPerson: {
     type: String,
     enum: ["Yes", "No"],

@@ -163,6 +163,13 @@ webRoute.put(
   webController.updatetransacrionstatusinthebooking
 );
 
+
+webRoute.put(
+  "/booking/updatetransactionstatus/:id",
+  webController.updatetransacrionstatusinthebookingForRazorPay
+);
+
+
 //Checkstatus api
 webRoute.post("/checkstatusapi", webController.checkstatusApi);
 

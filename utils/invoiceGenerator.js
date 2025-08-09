@@ -1,8 +1,13 @@
 const pdf = require('html-pdf');
 
-const generateInvoicePDF = (booking) => {
+const generateInvoicePDF = ({ booking, posOrder, orderedProducts }) => {
   return new Promise((resolve, reject) => {
-    // Generate the HTML for the invoice
+    const products = orderedProducts?.map(op => ({
+      name: op.stockName || 'N/A',
+      quantity: op.quantity || 0,
+      price: op.totalprice || 0,
+    })) || [];
+
     const invoiceHTML = `
       <html>
         <head>
@@ -80,7 +85,6 @@ const generateInvoicePDF = (booking) => {
             }
             .status {
               font-weight: bold;
-              color: white;
               padding: 5px 10px;
               border-radius: 5px;
             }
@@ -115,7 +119,6 @@ const generateInvoicePDF = (booking) => {
         </head>
         <body>
           <div class="container">
-            <!-- Header -->
             <div class="invoice-header">
               <h1>Carnival Castle Private Theaters</h1>
               <p>4th floor, Garden View Enclave, Plot No.16, behind Pista House, Kondapur, Hyderabad, Telangana, 500084</p>
@@ -123,9 +126,7 @@ const generateInvoicePDF = (booking) => {
               <p>Booking Date: ${booking.date}</p>
             </div>
 
-            <!-- Invoice Details -->
             <div class="invoice-details">
-              <!-- Left side: User Details -->
               <div>
                 <h3>User Details</h3>
                 <p><strong>Name:</strong> ${booking.userName}</p>
@@ -133,14 +134,13 @@ const generateInvoicePDF = (booking) => {
                 <p><strong>Phone:</strong> ${booking.userPhone}</p>
               </div>
 
-              <!-- Right side: Booking Information -->
               <div>
                 <h3>Booking Information</h3>
                 <p><strong>Theatre Name:</strong> ${booking.theatreName}</p>
                 <p><strong>Booking Time:</strong> ${booking.time}</p>
                 <p><strong>Extra Persons Added:</strong> ${booking.extraAddedPersons}</p>
                 <p><strong>No of Persons:</strong> ${booking.noOfPersons}</p>
-                <p><strong>Status:</strong> <span class="status status-${booking.status.replace(' ', '-').toLowerCase()}">${booking.status}</span></p>
+                <p><strong>Status:</strong> <span class="status status-${booking.status?.replace(' ', '-').toLowerCase()}">${booking.status}</span></p>
                 <p><strong>Payment Type:</strong> ${booking.paymentType}</p>
                 <p><strong>Cash Type:</strong> ${booking.cashType}</p>
                 <p><strong>Advance Payment:</strong> Rs. ${booking.advancePayment}</p>
@@ -152,7 +152,6 @@ const generateInvoicePDF = (booking) => {
               </div>
             </div>
 
-            <!-- Pricing Table -->
             <table class="pricing-table">
               <thead>
                 <tr>
@@ -188,58 +187,47 @@ const generateInvoicePDF = (booking) => {
               </tbody>
             </table>
 
-            <!-- Product Information Table -->
-            ${booking.products && booking.products.length > 0 ? `
-            <h3>Product Details</h3>
-            <table class="pricing-table">
-              <thead>
-                <tr>
-                  <th>Product Name</th>
-                  <th>Quantity</th>
-                  <th>Price</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${booking.products.map(product => `
-                <tr>
-                  <td>${product.name}</td>
-                  <td>${product.quantity}</td>
-                  <td>Rs. ${product.price}</td>
-                </tr>`).join('')}
-              </tbody>
-            </table>` : `
-            <h3>Product Details</h3>
-            <table class="pricing-table">
-              <thead>
-                <tr>
-                  <th>Product Name</th>
-                  <th>Quantity</th>
-                  <th>Price</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td>Null</td>
-                  <td>Null</td>
-                  <td>Null</td>
-                </tr>
-              </tbody>
-            </table>`}
+            ${products.length > 0 ? `
+              <h3>Product Details</h3>
+              <table class="pricing-table">
+                <thead>
+                  <tr>
+                    <th>Product Name</th>
+                    <th>Quantity</th>
+                    <th>Price</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${products.map(product => `
+                    <tr>
+                      <td>${product.name}</td>
+                      <td>${product.quantity}</td>
+                      <td>Rs. ${product.price}</td>
+                    </tr>`).join('')}
+                </tbody>
+              </table>` : `
+              <h3>Product Details</h3>
+              <table class="pricing-table">
+                <thead>
+                  <tr>
+                    <th>Product Name</th>
+                    <th>Quantity</th>
+                    <th>Price</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Null</td>
+                    <td>Null</td>
+                    <td>Null</td>
+                  </tr>
+                </tbody>
+              </table>`}
 
-            <!-- Coupon Information (if exists) -->
-            ${booking.couponCode ? ` 
-            <div class="invoice-details">
-              <h3>Coupon Information</h3>
-              <p><strong>Coupon Code:</strong> ${booking.couponCode}</p>
-              <p><strong>Coupon Amount:</strong> Rs. ${booking.couponAmount}</p>
-            </div>` : ''}
-
-            <!-- Total Price -->
             <div class="total-price">
               <p><strong>Remaining Amount: Rs. ${booking.totalPrice - booking.advancePayment}</strong></p>
             </div>
 
-            <!-- Footer -->
             <div class="footer">
               <p><em>This computer-generated invoice does not require a stamp or signature.</em></p>
             </div>
@@ -248,13 +236,9 @@ const generateInvoicePDF = (booking) => {
       </html>
     `;
 
-    // Convert the HTML to a PDF file
     pdf.create(invoiceHTML, { format: 'A4' }).toBuffer((err, buffer) => {
-      if (err) {
-        reject(err);
-      } else {
-        resolve(buffer);  // Return the PDF as a Buffer
-      }
+      if (err) reject(err);
+      else resolve(buffer);
     });
   });
 };

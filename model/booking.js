@@ -124,7 +124,7 @@ const booking = new mongoose.Schema({
   },
   type: {
     type: "String",
-    enum: ["combo", "normal"],
+    enum: ["combo", "normal", "basic"],
   },
   cancellReason: {
     type: String,
@@ -153,7 +153,7 @@ const booking = new mongoose.Schema({
   //paymnet details
   paymentType: {
     type: String,
-    enum: ["partialpayment", "fullpayment"],
+    enum: ["partialpayment", "fullpayment", 'online'],
   },
   advancePayment: {
     type: Number,

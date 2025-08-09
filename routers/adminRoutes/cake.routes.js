@@ -12,7 +12,6 @@ const { upload_cakeImg } = require("../../middleware/uploadImage");
 // add coupon
 cakeRoutes.post(
   "/addcake",
-  verifyAdminToken,
   upload_cakeImg.single("image"),
   cakeController.addcake
 );

@@ -9,13 +9,14 @@ const { verifyAdminToken } = require("../../middleware/verifyToken");
 const { upload_theatreImg } = require("../../middleware/uploadImage");
 
 // routes
+// routes
 // add theatre
 theatreRoutes.post(
   "/addtheatre",
   verifyAdminToken,
   upload_theatreImg.fields([
-    { name: "image", maxCount: 1 },
-    { name: "video", maxCount: "1" },
+    { name: "image", maxCount: 10 } // ✅ allow multiple images
+    // { name: "video", maxCount: "1" }, ❌ removed video field
   ]),
   Theatre.addtheatre
 );
@@ -25,6 +26,16 @@ theatreRoutes.post(
   "/getalltheatre",
   upload_theatreImg.none(),
   Theatre.getAlltheatres
+);
+
+
+theatreRoutes.put(
+  "/update/:theatreId",
+  upload_theatreImg.fields([
+    { name: "image", maxCount: 10 } // ✅ allow multiple images
+    // { name: "video", maxCount: "1" }, ❌ removed video field
+  ]),
+  Theatre.updateTheatreAddress
 );
 
 // edit theatre
@@ -49,7 +60,7 @@ theatreRoutes.delete(
 //GET theatre BYID
 theatreRoutes.post(
   "/gettheatrebyid",
-  verifyAdminToken,
+  //verifyAdminToken,
   upload_theatreImg.none(),
   Theatre.getthearebyid
 );

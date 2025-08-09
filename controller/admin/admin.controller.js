@@ -119,112 +119,124 @@ exports.adminRegistration = async function (req, res) {
 //   }
 // };
 
-// admi login and staff login
+// Admin and Staff login without bcrypt
 exports.adminlogin = async function (req, res) {
-  const user = await Admin.findOne({
-    $or: [{ email: req.body.email }, { phone: req.body.email }],
-  });
-  if (user !== null) {
-    const password = req.body.password;
-    const pass = bcrypt.compareSync(password, user.password);
-    if (pass == true && user.status === "active") {
-      let token = jwt.sign(
-        {
-          userId: user._id,
-          password: user.password,
-          phone: user.phone,
-          email: user.email,
-        },
-        process.env.ADMIN_SECRET_KEY,
-        { expiresIn: process.env.ADMIN_EXPIRY_DATE }
-      );
-      const userData = {
-        _id: user._id,
-        department: "Admin",
-        email: user.email,
-        name: user.name,
-        phone: user.phone,
-      };
+  try {
+    const { email, password } = req.body;
 
-      let rolesAndPermission =
-        user.rolesAndPermission.length !== 0 ? user.rolesAndPermission[0] : {};
-      return res.status(200).json({
-        success: true,
-        message: "You have successfully loged in",
-        token: token,
-        user: userData,
-        rolesAndPermission: [{ accessAll: true }],
-      });
-    } else {
+    // Check Admin login
+    const user = await Admin.findOne({
+      $or: [{ email }, { phone: email }],
+    });
+
+    if (user) {
+      const isPasswordCorrect = password === user.password;
+
+      if (isPasswordCorrect && user.status === "active") {
+        const token = jwt.sign(
+          {
+            userId: user._id,
+            phone: user.phone,
+            email: user.email,
+          },
+          process.env.ADMIN_SECRET_KEY,
+          { expiresIn: process.env.ADMIN_EXPIRY_DATE }
+        );
+
+        const userData = {
+          _id: user._id,
+          department: "Admin",
+          email: user.email,
+          name: user.name,
+          phone: user.phone,
+        };
+
+        const rolesAndPermission = user.rolesAndPermission.length !== 0
+          ? user.rolesAndPermission
+          : [{ accessAll: true }];
+
+        return res.status(200).json({
+          success: true,
+          message: "You have successfully logged in",
+          token,
+          user: userData,
+          rolesAndPermission,
+        });
+      }
+
       return res.status(400).json({
         success: false,
         message: "User inactive or incorrect password",
       });
     }
-  } else {
+
+    // Check Staff login
     const staff = await staffModel.findOne({
-      $or: [{ email: req.body.email }, { phone: req.body.email }],
+      $or: [{ email }, { phone: email }],
     });
-    if (staff !== null) {
-      const password = req.body.password;
-      const pass = bcrypt.compareSync(password, staff.password);
-      if (pass == true) {
-        let token = jwt.sign(
+
+    if (staff) {
+      const isPasswordCorrect = password === staff.password;
+
+      if (isPasswordCorrect) {
+        const token = jwt.sign(
           {
             userId: staff._id,
-            password: staff.password,
             phone: staff.phone,
             email: staff.email,
           },
           process.env.ADMIN_SECRET_KEY,
           { expiresIn: process.env.ADMIN_EXPIRY_DATE }
         );
+
         const staffData = {
           _id: staff._id,
-          department: "Staff", 
+          department: "Staff",
           email: staff.email,
           name: staff.name,
           phone: staff.phone,
         };
 
-        const rolesdata = await roleModel.findOne({
-          _id: new ObjectId(staff.roleId),
-        });
-        if (!rolesdata) {
+        const role = await roleModel.findOne({ _id: new ObjectId(staff.roleId) });
+
+        if (!role) {
           return res.status(400).json({
-            success: true,
+            success: false,
             message: "Invalid role. Please modify staff role",
           });
         }
 
-        let rolesAndPermission =
-          rolesdata.rolesAndPermission.length !== 0
-            ? rolesdata.rolesAndPermission
-            : [];
+        const rolesAndPermission = role.rolesAndPermission || [];
 
-        // console.log("rolesAndPermission", rolesAndPermission);
         return res.status(200).json({
           success: true,
-          message: "You have successfully loged in",
-          token: token,
+          message: "You have successfully logged in",
+          token,
           user: staffData,
-          rolesAndPermission: rolesAndPermission,
-        });
-      } else {
-        return res.status(400).json({
-          success: false,
-          message: "User inactive or incorrect password",
+          rolesAndPermission,
         });
       }
-    } else {
+
       return res.status(400).json({
         success: false,
-        message: "Please provide a correct email address or phone number",
+        message: "User inactive or incorrect password",
       });
     }
+
+    // Neither admin nor staff found
+    return res.status(400).json({
+      success: false,
+      message: "Please provide a correct email address or phone number",
+    });
+
+  } catch (error) {
+    console.error("Login Error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
   }
 };
-
 // get adminprofile
 // exports.getadminProfile = async function (req, res) {
 //   try {

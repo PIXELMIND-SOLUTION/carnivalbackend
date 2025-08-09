@@ -58,6 +58,14 @@ bookingRoutes.post(
   newbookingController.updatebookingforPayment
 );
 
+
+
+//update payemnt for booking
+bookingRoutes.post(
+  "/new/updatebookingforPaymentforrazorpay",
+  newbookingController.updatebookingforPaymentRazorPay
+);
+
 //update plan if in case it is combo
 bookingRoutes.post(
   "/new/updatecombo",

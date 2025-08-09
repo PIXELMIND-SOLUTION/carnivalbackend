@@ -27,6 +27,7 @@ const ejs = require("ejs");
 const fs = require("fs");
 const chargesModel = require("../../model/charges");
 const slotManagementModel = require("../../model/slotmanagenent");
+const Razorpay = require("razorpay");
 
 const paymentModel = require("../../model/payments");
 const { generateInvoice } = require("../../controller/web/invoice.controller");
@@ -1240,7 +1241,7 @@ exports.getAlltheatresnew = async function (req, res) {
         $and: [
           {
             $or: [
-              { transactionStatus: "payment-intiated" },
+              { transactionStatus: "payment-initiated" },
               { transactionStatus: "completed" },
             ],
           },
@@ -1249,12 +1250,9 @@ exports.getAlltheatresnew = async function (req, res) {
       })
       .exec();
 
-    console.log(
-      "All1213456 Bookings---------------------------------++ :",
-      bookings
-    );
+    console.log("All Bookings---------------------------------++ :", bookings);
 
-    // Fetch all slots
+    // Fetch all slots (from Slot model)
     const allSlots = await slotModel.find({}).exec();
 
     // Fetch slot management data for comparison
@@ -1266,8 +1264,10 @@ exports.getAlltheatresnew = async function (req, res) {
 
     // Helper function to convert time to minutes for easier comparison
     const convertTo24Hour = (time) => {
+      if (!time) return 0; // Return 0 if time is undefined
+
       let [hour, minutePart] = time.split(":");
-      let [minute, period] = minutePart.split(" ");
+      let [minute, period] = minutePart ? minutePart.split(" ") : [0, "AM"];
 
       hour = parseInt(hour, 10);
       minute = parseInt(minute, 10);
@@ -1288,9 +1288,7 @@ exports.getAlltheatresnew = async function (req, res) {
       const toTime24 = convertTo24Hour(toTime);
 
       return bookings.some((booking) => {
-        //console.log(booking, "booking========booking");
         if (booking.time && booking.time.includes(" - ")) {
-          // console.log(booking, "booking========booking2222222222222222222222");
           const [bookingFromTime, bookingToTime] = booking.time.split(" - ");
 
           const bookingFromTime24 = convertTo24Hour(bookingFromTime);
@@ -1304,10 +1302,6 @@ exports.getAlltheatresnew = async function (req, res) {
             bookingToTime24 < bookingFromTime24
               ? bookingToTime24 + 1440
               : bookingToTime24;
-
-          console.log(fromTime24, "fromTime24");
-          console.log(bookingToTime24, "bookingToTime24");
-          console.log(bookingFromTime24, "bookingFromTime24");
 
           return (
             booking.theatreId.toString() === theatreId.toString() &&
@@ -1330,13 +1324,6 @@ exports.getAlltheatresnew = async function (req, res) {
           convertTo24Hour(slot.fromtime) === fromTime24 &&
           convertTo24Hour(slot.totime) === toTime24
       );
-      console.log(
-        slotMgmt,
-        theatreId,
-        fromTime,
-        toTime,
-        "++++++++++++++++++++++++++++++++++++++++++++"
-      );
 
       return slotMgmt ? slotMgmt.isActive : false;
     };
@@ -1347,11 +1334,12 @@ exports.getAlltheatresnew = async function (req, res) {
         let availableSlotsCount = 0;
         const availableSlots = [];
 
-        // Filter slots for the current theatre
+        // Filter slots for the current theatre from the Slot model
         const theatreSlots = allSlots.filter((slot) =>
           slot.theatreId.equals(theatre._id)
         );
 
+        // Check if slots exist in the Slot model first
         if (theatreSlots && Array.isArray(theatreSlots)) {
           theatreSlots.forEach((slot) => {
             if (slot.timings && Array.isArray(slot.timings)) {
@@ -1403,6 +1391,48 @@ exports.getAlltheatresnew = async function (req, res) {
           });
         }
 
+        // If no slots are available in the Slot model, check in the Theatre model
+        if (availableSlotsCount === 0 && Array.isArray(theatre.availableSlots)) {
+          theatre.availableSlots.forEach((slotTiming) => {
+            const slotFromTime = slotTiming.fromTime;
+            const slotToTime = slotTiming.toTime;
+            const slotId = slotTiming._id;
+            let isBooked = slotTiming.isBooked;
+
+            if (slotDate === currentDate) {
+              isBooked =
+                isSlotBooked(theatre._id, slotFromTime, slotToTime) ||
+                slotFromTime <= currentTime;
+            } else {
+              isBooked = isSlotBooked(theatre._id, slotFromTime, slotToTime);
+            }
+
+            // Check against slot management for isActive
+            const isSlotActive = checkSlotInSlotManagement(
+              theatre._id,
+              slotFromTime,
+              slotToTime
+            );
+
+            // If the slot is active, mark it as booked
+            if (isSlotActive && !isBooked) {
+              isBooked = true;
+            }
+
+            if (!isBooked) {
+              availableSlotsCount++;
+            }
+
+            availableSlots.push({
+              fromTime: slotFromTime,
+              toTime: slotToTime,
+              isBooked,
+              isActive: isSlotActive,
+              _id: slotId,
+            });
+          });
+        }
+
         return {
           ...theatre.toObject(),
           availableSlotsCount,
@@ -1419,7 +1449,7 @@ exports.getAlltheatresnew = async function (req, res) {
       theatres: theatresWithSlotCount,
     });
   } catch (err) {
-    // console.log(err);
+    console.log(err);
     res.status(400).json({ success: false, message: "Something went wrong" });
   }
 };
@@ -2108,6 +2138,118 @@ exports.updatetransacrionstatusinthebooking = async function (req, res) {
   }
 };
 
+
+// Initialize Razorpay client with your keys
+const razorpay = new Razorpay({
+  key_id: "rzp_live_Y6B4q92i8zx52Q",
+  key_secret: "s0AVp8JkYfwTtPrJPELrV5sB",
+});
+
+exports.updatetransacrionstatusinthebookingForRazorPay = async function (req, res) {
+  try {
+    const istDateTime = DateTime.now().setZone("Asia/Kolkata");
+    const logDate = istDateTime.toISO({ includeOffset: true });
+
+    const booking = await bookingModel.findOne({ _id: req.params.id });
+    if (!booking) {
+      console.log("Booking not found for ID:", req.params.id);
+      return res.status(404).json({ success: false, message: "Booking not found" });
+    }
+
+    if (
+      booking.status === "cancelled" &&
+      booking.transactionStatus === "cancelled"
+    ) {
+      console.log("Booking already cancelled:", req.params.id);
+      return res.status(406).json({
+        success: false,
+        message: "Your booking has been cancelled due to expiry.",
+      });
+    }
+
+    const conflictingBookingsCount = await bookingModel.countDocuments({
+      $and: [
+        { date: booking.date },
+        { time: booking.time },
+        {
+          transactionStatus: { $in: ["payment-initiated", "completed"] },
+        },
+        { _id: { $ne: req.params.id } },
+      ],
+    });
+
+    if (conflictingBookingsCount > 0) {
+      console.log("Slot already booked:", booking.date, booking.time);
+      return res.status(400).json({
+        success: false,
+        message: "Slot Already Booked. Please choose another slot.",
+      });
+    }
+
+    const expiryDateTime = istDateTime.plus({ minutes: 5 }).toISO({ includeOffset: true });
+
+    const updatedBooking = await bookingModel.findByIdAndUpdate(
+      req.params.id,
+      {
+        $set: {
+          transactionStatus: "payment-initiated",
+          status: "payment-initiated",
+          expiryDateTime,
+          logModifiedDate: logDate,
+        },
+      },
+      { new: true }
+    );
+
+    if (!updatedBooking) {
+      console.log("Failed to update booking:", req.params.id);
+      return res.status(400).json({ success: false, message: "Failed to update booking" });
+    }
+
+    // ✅ Hardcoded amount ₹100 (i.e., 10000 paise)
+const amountInPaise = 100; // ₹1
+
+    console.log("Creating Razorpay order for booking ID:", updatedBooking._id);
+    console.log("Amount (in paise):", amountInPaise);
+
+    const options = {
+      amount: amountInPaise,
+      currency: "INR",
+      receipt: `receipt_${updatedBooking._id}`,
+      payment_capture: 1,
+    };
+
+    const order = await razorpay.orders.create(options);
+
+    console.log("Razorpay order created:", order.id);
+
+    return res.status(200).json({
+      success: true,
+      message: "Booking updated and Razorpay order created.",
+      orderId: order.id,
+      amount: order.amount,
+      currency: order.currency,
+      bookingId: updatedBooking._id,
+      receipt: order.receipt,
+    });
+
+  } catch (error) {
+    console.error("❌ Error in Razorpay or booking logic:", {
+      message: error.message,
+      stack: error.stack,
+      razorpayError: error.error,
+    });
+
+    return res.status(500).json({
+      success: false,
+      message: "Something went wrong while processing Razor pay payment.",
+      error: error.message,
+      stack: error.stack,
+      razorpayError: error.error || null,
+    });
+  }
+};
+
 //----------------------- CHECK STATUS API @ PHONEPAY ------------------------------------//
 exports.checkstatusApi = async function (req, res) {
   try {
@@ -2238,42 +2380,44 @@ exports.checkstatusApi = async function (req, res) {
               console.log("Invoice generated:", invoicePath);
 
               // Send invoice email to the user
-              const transporter = nodemailer.createTransport({
-                service: "gmail",
-                auth: {
-                  user: process.env.EMAIL_FROM,
-                  pass: process.env.EMAIL_PASSWORD,
-                },
-              });
+              // const transporter = nodemailer.createTransport({
+              //   service: "gmail",
+              //   auth: {
+              //     user: process.env.EMAIL_FROM,
+              //     pass: process.env.EMAIL_PASSWORD,
+              //   },
+              // });
 
-              const templatePath = path.join(
-                __dirname,
-                "../../views/invoiceTem.ejs"
-              );
-              const template = fs.readFileSync(templatePath, "utf-8");
+              // const templatePath = path.join(
+              //   __dirname,
+              //   "../../views/invoiceTem.ejs"
+              // );
+              // const template = fs.readFileSync(templatePath, "utf-8");
 
-              const mailOptions = {
-                from: process.env.EMAIL_FROM,
-                to: booking.userEmail, // You can modify this if needed
-                //  to: "shivaprasad.digitalraiz@gmail.com",
-                subject: `Your Invoice: ${invoiceNo}`,
-                html: ejs.render(template, saveInvoice),
-                attachments: [
-                  {
-                    filename: `${invoiceNo}.pdf`,
-                    path: invoicePath,
-                    contentType: "application/pdf",
-                  },
-                ],
-              };
+              
 
-              transporter.sendMail(mailOptions, function (error, info) {
-                if (error) {
-                  console.error("Error sending email:", error);
-                } else {
-                  console.log("Email sent successfully:", info.response);
-                }
-              });
+              // const mailOptions = {
+              //   from: process.env.EMAIL_FROM,
+              //   to: booking.userEmail, // You can modify this if needed
+              //   //  to: "shivaprasad.digitalraiz@gmail.com",
+              //   subject: `Your Invoice: ${invoiceNo}`,
+              //   html: ejs.render(template, saveInvoice),
+              //   attachments: [
+              //     {
+              //       filename: `${invoiceNo}.pdf`,
+              //       path: invoicePath,
+              //       contentType: "application/pdf",
+              //     },
+              //   ],
+              // };
+
+              // transporter.sendMail(mailOptions, function (error, info) {
+              //   if (error) {
+              //     console.error("Error sending email:", error);
+              //   } else {
+              //     console.log("Email sent successfully:", info.response);
+              //   }
+              // });
               if (booking.create_type == "web") {
                 const url =
                   `https://carnivalcastle.com/payment-success?id=` +

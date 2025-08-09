@@ -9,9 +9,11 @@ const planModel = require("../../model/plan");
 const userModel = require("../../model/user");
 const productModel = require("../../model/product");
 const categoryModel = require("../../model/category");
+const Order = require("../../model/order");
+const OrderedProducts = require("../../model/orderedProducts");
+const {generateInvoicePDF} = require("../../utils/invoiceGenerator")
 const ObjectId = mongoose.Types.ObjectId;
 const posordersModel = require("../../model/order");
-const { generateInvoicePDF } = require("../../utils/invoiceGenerator");
 const PDFDocument = require('pdfkit');
 const fs = require('fs');
 
@@ -386,19 +388,13 @@ exports.getallbookings = async function (req, res) {
 };
 
 
-// GET TODAY'S BOOKINGS
+// GET BOOKINGS FOR A SPECIFIC DATE (e.g., 2025-05-17)
 exports.getTodaysBookings = async function (req, res) {
   try {
-    // Get today's date range in ISO
-    const today = new Date("2025-05-07");
-    const startOfDay = new Date(today.setUTCHours(0, 0, 0, 0)).toISOString();
-    const endOfDay = new Date(today.setUTCHours(23, 59, 59, 999)).toISOString();
+    const targetDate = "2025-05-17"; // Change this if needed
 
     const condition = {
-      logCreatedDate: {
-        $gte: startOfDay,
-        $lte: endOfDay,
-      },
+      date: targetDate,
     };
 
     let pipeline = [
@@ -462,9 +458,8 @@ exports.getTodaysBookings = async function (req, res) {
 
     return res.status(200).json({
       success: true,
-      message: "Today's bookings retrieved successfully",
+      message: "Bookings for the selected date retrieved successfully",
       data,
-      downloadUrl: "http://localhost:5091/v1/carnivalApi/admin/booking/todayallbookings", // Full URL for CSV download
     });
   } catch (err) {
     console.error(err);
@@ -810,34 +805,73 @@ exports.getMostDemandedCakes = async function (req, res) {
 
 
 
-// generate invoice
-
 exports.generateInvoice = async (req, res) => {
   try {
     const { bookingId } = req.params;
 
-    // Fetch booking data by bookingId from the database (assuming MongoDB)
-    const booking = await bookingModel.findById(bookingId);
+    // Fetch booking info
+    const booking = await bookingModel.findById(bookingId).lean();
 
     if (!booking) {
+      console.warn(`Booking not found: ${bookingId}`);
       return res.status(404).json({ message: 'Booking not found' });
     }
 
-    // Generate the invoice PDF using the utility function
-    const pdfBuffer = await generateInvoicePDF(booking);
+    // Fetch POS order data
+    const posOrder = await Order.findOne({ bookingId }).lean();
 
-    // Set the response headers to indicate it's a PDF file
+    // Fetch ordered products (if POS order exists)
+    const orderedProducts = posOrder
+      ? await OrderedProducts.find({ orderId: posOrder._id }).lean()
+      : [];
+
+    // 🔍 Log booking and order data
+    console.log('Generating Invoice PDF with following data:');
+    console.log('Booking ID:', bookingId);
+    console.log('Order ID:', booking?.orderId || 'N/A');
+    console.log('Booking Details:', {
+      userName: booking.userName,
+      userEmail: booking.userEmail,
+      userPhone: booking.userPhone,
+      theatreName: booking.theatreName,
+      time: booking.time,
+      noOfPersons: booking.noOfPersons,
+      totalPrice: booking.totalPrice,
+      advancePayment: booking.advancePayment,
+      status: booking.status,
+    });
+    console.log('POS Order:', posOrder || 'No POS Order found');
+    console.log('Ordered Products:', orderedProducts.length ? orderedProducts : 'No ordered products');
+
+    // Calculate the total price of ordered products
+    const orderedProductsTotal = orderedProducts.reduce(
+      (acc, product) => acc + (product.totalprice || 0),
+      0
+    );
+
+    // Update booking's totalPrice (including ordered products)
+    booking.totalPrice += orderedProductsTotal;
+
+    // Generate invoice PDF
+    const pdfBuffer = await generateInvoicePDF({ booking, posOrder, orderedProducts });
+
+    // Set PDF response headers
     res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `attachment; filename=${booking.orderId}_invoice.pdf`);
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename=${booking.orderId || bookingId}_invoice.pdf`
+    );
 
-    // Send the generated PDF buffer as a response
+    // Send the PDF
     res.end(pdfBuffer);
-
   } catch (error) {
     console.error('Error generating invoice:', error);
-    res.status(500).json({ message: 'Internal Server Error' });
+    res.status(500).json({ message: 'Internal Server Error', error: error.message });
   }
 };
+
+
+
 
 // GET SINGLE BOOKING BY bookingId
 exports.getsinglebooking = async function (req, res) {

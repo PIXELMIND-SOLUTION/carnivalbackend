@@ -14,21 +14,26 @@ orderAdminRoutes.post("/addorder", verifyAdminToken, orderController.addOrder);
 // getall
 orderAdminRoutes.post(
   "/getallorders",
-  verifyAdminToken,
   orderController.getAllorders
 );
 
 // get byid
 orderAdminRoutes.post(
   "/getorderbyid",
-  verifyAdminToken,
   orderController.getOrderById
+);
+
+
+
+// get byid
+orderAdminRoutes.post(
+  "/getorderbybookingid",
+  orderController.getOrderByBookingId
 );
 
 //EDIT ORDER
 orderAdminRoutes.put(
   "/editorder/:id",
-  verifyAdminToken,
   orderController.editOrder
 );
 

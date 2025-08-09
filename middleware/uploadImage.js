@@ -1,5 +1,7 @@
 // import librraries
 const multer = require("multer");
+const path = require('path');
+
 
 // middleware for uploading the profileImg
 const profileImgStorage = multer.diskStorage({
@@ -519,6 +521,44 @@ exports.upload_popup = multer({
     }
   },
   limits: { fileSize: popupMaxSize },
+});
+
+
+
+//address imgs
+
+// Define storage for address image
+const addressImgStorage = multer.diskStorage({
+  destination: function (req, file, cb) {
+    cb(null, "uploads/addressImages/"); // change path if needed
+  },
+  filename: function (req, file, cb) {
+    cb(
+      null,
+      file.fieldname + "-" + Date.now() + path.extname(file.originalname)
+    );
+  },
+});
+
+// Define max size for address image (30MB)
+const addressImgMaxSize = 30 * 1024 * 1024;
+
+// Create the multer uploader
+exports.upload_addressImg = multer({
+  storage: addressImgStorage,
+  fileFilter: (req, file, cb) => {
+    if (
+      file.originalname.match(
+        /\.(png|PNG|JPG|jpg|pdf|jpeg|JPEG|tiff|TIFF|gif|GIF|bmp|BMP|eps|EPS)$/
+      )
+    ) {
+      cb(null, true);
+    } else {
+      cb(null, false);
+      return cb(new Error("This file extension is not allowed"));
+    }
+  },
+  limits: { fileSize: addressImgMaxSize },
 });
 
 ///////////////////////////////////////////////////////////////////////////////

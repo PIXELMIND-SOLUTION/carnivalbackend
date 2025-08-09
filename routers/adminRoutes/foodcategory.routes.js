@@ -20,8 +20,6 @@ foodcategoryRoutes.post(
 // getall categorys
 foodcategoryRoutes.post(
   "/getallcategorys",
-  verifyAdminToken,
-  verifyAdminToken,
   upload_foodcategory.none(),
   foodcategoryController.getallfooedcategories
 );
@@ -29,8 +27,6 @@ foodcategoryRoutes.post(
 // edit category
 foodcategoryRoutes.put(
   "/editcategory/:id",
-  verifyAdminToken,
-  verifyAdminToken,
   upload_foodcategory.single("image"),
   foodcategoryController.editCategoryById
 );
@@ -38,8 +34,6 @@ foodcategoryRoutes.put(
 // delete category
 foodcategoryRoutes.delete(
   "/deletecategory/:id",
-  verifyAdminToken,
-  verifyAdminToken,
   upload_foodcategory.none(),
   foodcategoryController.deletecategory
 );
@@ -47,7 +41,6 @@ foodcategoryRoutes.delete(
 // get categoryByid
 foodcategoryRoutes.post(
   "/getcategorybyid",
-  verifyAdminToken,
   upload_foodcategory.none(),
   foodcategoryController.getCategoryById
 );
@@ -55,7 +48,6 @@ foodcategoryRoutes.post(
 // get categoryByid
 foodcategoryRoutes.post(
   "/getactiveandinactivecategories",
-  verifyAdminToken,
   upload_foodcategory.none(),
   foodcategoryController.getActiveandInactiveCategorys
 );
@@ -63,7 +55,6 @@ foodcategoryRoutes.post(
 // get categoryByid
 foodcategoryRoutes.put(
   "/updatecategorystatus/:id",
-  verifyAdminToken,
   upload_foodcategory.none(),
   foodcategoryController.updatecategorystatus
 );

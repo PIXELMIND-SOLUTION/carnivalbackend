@@ -27,6 +27,7 @@ var store = require("store");
 const nodemailer = require("nodemailer");
 const chargesModel = require("../../model/charges");
 const slotManagementModel = require("../../model/slotmanagenent");
+const Razorpay = require("razorpay");
 
 //var sha256 = require("sha256");
 //var uniqid = require("uniqid");
@@ -107,12 +108,22 @@ exports.addbooking = async function (req, res) {
       staff ? staff.name : "Staff name not found"
     );
 
-    const count = await bookingModel.countDocuments();
-    const data = await bookingModel.findOne().sort({ _id: -1 });
-    const bookingNum =
-      count > 0 ? (parseInt(data.orderId.substring(5)) || 0) + 1 : 1;
-    const cId = String(bookingNum).padStart(5, "0");
-    const orderId = "CRNVL" + cId;
+    const lastBooking = await bookingModel.findOne().sort({ _id: -1 });
+    let nextOrderNumber = 1;  // Default starting number
+    
+    if (lastBooking && lastBooking.orderId) {
+        const lastOrderId = lastBooking.orderId;
+        // Extract numeric part only if format matches "CRNVLXXXXX"
+        if (lastOrderId.startsWith('CRNVL') && lastOrderId.length === 10) {
+            const numPart = lastOrderId.substring(5);
+            const num = parseInt(numPart);
+            if (!isNaN(num)) {
+                nextOrderNumber = num + 1;
+            }
+        }
+    }
+    
+    const orderId = "CRNVL" + String(nextOrderNumber).padStart(5, '0');
 
     let bookingObj;
 
@@ -1447,5 +1458,155 @@ exports.updatebookingforPayment = async function (req, res) {
   } catch (err) {
     console.log(err);
     res.status(500).json({ success: false, message: "Something went wrong" });
+  }
+};
+
+
+
+    const razorpay = new Razorpay({
+      key_id: 'rzp_test_7wGQ4sAWMLiYO9', // Use your actual Razorpay key_id
+      key_secret: 'irLBL07c5avyHQTConfsz8G2', // Use your actual Razorpay key_secret
+    });
+
+exports.updatebookingforPaymentRazorPay = async function (req, res) {
+  try {
+    const {
+      bookingId,
+      advancePayment,  // Using advancePayment instead of totalPrice
+      extraPersonPrice,
+      couponId,
+      couponAmount,
+      extraAddedPersonsForTheatre,
+      paymentType,
+      cashType,
+      remainingAmount,
+      theatrePrice,
+      subTotal,
+      create_type,
+      planOfferPrice,
+    } = req.body;
+
+    console.log("Received Data:", req.body);
+
+    if (!bookingId || advancePayment === undefined) {  // Check if advancePayment is provided
+      return res.status(400).json({
+        success: false,
+        message: "Booking ID and advance payment are required.",
+      });
+    }
+
+    const istDateTime = DateTime.now().setZone("Asia/Kolkata");
+    const logDate = istDateTime.toISO({ includeOffset: true });
+    const expiryDateTime = istDateTime.plus({ minutes: 5 }).toISO({ includeOffset: true });
+
+    const booking = await bookingModel.findOne({ _id: new ObjectId(bookingId) });
+    if (!booking) {
+      return res.status(404).json({ success: false, message: "Booking not found" });
+    }
+
+    const existingBookings = await bookingModel.countDocuments({
+      date: booking.date,
+      time: booking.time,
+      theatreId: booking.theatreId,
+      transactionStatus: { $in: ["payment-initiated", "completed"] },
+      _id: { $ne: bookingId },
+    });
+
+    if (existingBookings > 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Slot Already Booked. Please choose another slot.",
+      });
+    }
+
+    let coupon = null;
+    if (couponId) {
+      coupon = await couponModel.findOne({ _id: couponId }, { name: 1, amount: 1, couponCode: 1 });
+    }
+
+    const transactionStatus = cashType === "cash" ? "completed" : "payment-initiated";
+    const bookingStatus = cashType === "cash" ? "booking-confirmed" : "payment-initiated";
+
+    await bookingModel.updateOne(
+      { _id: bookingId },
+      {
+        $set: {
+          transactionStatus,
+          status: bookingStatus,
+          theatrePrice,
+          advancePayment,  // Set advance payment
+          extraPersonPrice,
+          couponId: couponId || null,
+          couponAmount,
+          extraAddedPersonsForTheatre,
+          paymentType,
+          cashType,
+          remainingAmount,
+          subTotal,
+          create_type,
+          couponCode: coupon ? coupon.couponCode : "",
+          planOfferPrice,
+          logModifiedDate: logDate,
+          expiryDateTime,
+        },
+      }
+    );
+
+    // Razorpay Payment Logic
+    const amountInPaise = advancePayment * 100; // Convert advancePayment to paise (e.g., 2348 INR = 234800 paise)
+    console.log("Amount in Paise:", amountInPaise);
+
+    // Validate that the amount is valid
+    if (isNaN(amountInPaise) || amountInPaise < 100) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid advance amount for Razorpay. Must be at least ₹1.",
+      });
+    }
+
+    const razorpay = new Razorpay({
+      key_id: 'rzp_live_Y6B4q92i8zx52Q', // Use your actual Razorpay key_id
+      key_secret: 's0AVp8JkYfwTtPrJPELrV5sB', // Use your actual Razorpay key_secret
+    });
+
+    // Ensure the receipt string is within 40 characters
+    const receipt = `receipt_${booking._id.toString().slice(0, 10)}_${Date.now()}`;
+
+    const options = {
+      amount: amountInPaise,
+      currency: "INR",
+      receipt: receipt, // Use the truncated receipt
+      payment_capture: 1,
+    };
+
+    const order = await razorpay.orders.create(options);
+
+    if (!order) {
+      throw new Error("Razorpay order creation failed");
+    }
+
+    console.log("Razorpay Order Created:", order);
+
+    await bookingModel.updateOne({ _id: bookingId }, { $set: { razorpayOrderId: order.id } });
+
+    return res.status(200).json({
+      success: true,
+      message: "Razorpay order created",
+      data: {
+        orderId: order.id,
+        amount: order.amount,
+        currency: order.currency,
+        bookingId: booking._id,
+        keyId: razorpay.key_id,
+      },
+    });
+
+  } catch (err) {
+    console.error("❌ Error in updatebookingforPayment:", err);
+    return res.status(500).json({
+      success: false,
+      message: "Something went wrong while processing Razorpay payment.",
+      error: err.message,
+    });
   }
 };

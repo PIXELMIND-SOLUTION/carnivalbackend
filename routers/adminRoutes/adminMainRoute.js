@@ -18,6 +18,7 @@ const homesliderRoutes = require("./homeSlider.routes");
 const plansRoutes = require("./plan.routes");
 const occasionRoutes = require("./occasion.routes");
 const theatreRoutes = require("./theatre.routes");
+const addressRoutes = require("./address.routes")
 const slotRoutes = require("./slots.routes");
 const cakeRoutes = require("./cake.routes");
 const addonRoutes = require("./addon.routes");
@@ -66,6 +67,8 @@ adminRoute.use("/plan", plansRoutes);
 adminRoute.use("/occasion", occasionRoutes);
 
 adminRoute.use("/theatre", theatreRoutes);
+
+adminRoute.use("/address", addressRoutes);
 
 adminRoute.use("/slot", slotRoutes);
 

@@ -551,3 +551,57 @@ exports.getOrderById = async function (req, res) {
 // };
 
 //2
+
+
+
+
+// Get order details using bookingId from request body
+exports.getOrderByBookingId = async function (req, res) {
+  try {
+    const bookingId = req.body.id; // ✅ body se bookingId le rahe hain
+
+    if (!bookingId) {
+      return res.status(400).json({
+        success: false,
+        message: "Booking ID is required in the request body.",
+      });
+    }
+
+    // Find the order by bookingId
+    let orderResult = await Order.findOne({ bookingId }).lean();
+
+    if (!orderResult) {
+      return res.status(404).json({
+        success: false,
+        message: "No order found with this bookingId.",
+      });
+    }
+
+    // Calculate totalAmount from products
+    const sum = orderResult.products.reduce((acc, item) => {
+      return acc + item.quantity * item.amount;
+    }, 0);
+    orderResult.totalAmount = sum;
+
+    // Find orderedProducts by order _id
+    const orderedProducts = await OrderedProducts.find({
+      orderId: orderResult._id,
+    });
+
+    res.status(200).json({
+      success: true,
+      message: "Successful.",
+      orderResult,
+      orderedProducts,
+    });
+
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({
+      success: false,
+      message: "Something went wrong.",
+    });
+  }
+};
+
+
