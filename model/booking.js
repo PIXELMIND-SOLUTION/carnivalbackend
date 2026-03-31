@@ -133,9 +133,9 @@ const booking = new mongoose.Schema({
   },
   source: { type: String },
   redeemablePoints: {
-  type: Number,
-  default: 0
-},
+    type: Number,
+    default: 0
+  },
   queries: [
     {
       query: { type: String, },
@@ -155,7 +155,7 @@ const booking = new mongoose.Schema({
   },
   isProcessed: {
     type: Boolean,
-    default: false 
+    default: false
   },
   //paymnet details
   paymentType: {
@@ -209,12 +209,12 @@ const booking = new mongoose.Schema({
   transactionId: {
     type: String,
   },
-    bookingSource: {
-      type: String,
-    },
-      heardFrom: {
-      type: String,
-    },
+  bookingSource: {
+    type: String,
+  },
+  heardFrom: {
+    type: String,
+  },
   //"payment-completed"
   transactionStatus: {
     type: String,
@@ -231,7 +231,7 @@ const booking = new mongoose.Schema({
     type: Number,
     default: 0,
   },
-    referralCode: {String},
+  referralCode: { String },
   //
   flavour: {
     type: String,
@@ -263,31 +263,36 @@ const booking = new mongoose.Schema({
     default: 0,
   },
 
-   offeredDiscount: {
-      type: Number,
-      default: 0,
-    },
+  offeredDiscount: {
+    type: Number,
+    default: 0,
+  },
 
-      showGst: {
+  afterBookingDiscount: {
+    type: Number,
+    default: 0
+  },
+
+  showGst: {
     type: Boolean,
     default: true
   },
-  
+
   gstPercentage: {
     type: Number,
     default: 18
   },
-  
+
   gstAmount: {
     type: Number,
     default: 0
   },
-  
+
   cgstAmount: {
     type: Number,
     default: 0
   },
-  
+
   sgstAmount: {
     type: Number,
     default: 0
@@ -295,22 +300,22 @@ const booking = new mongoose.Schema({
 
 
   // Add this field to your Booking schema
-customCakeImages: [
-  {
-    image: { type: String },
-    filename: { type: String },
-    originalName: { type: String },
-    size: { type: Number },
-    uploadedAt: { type: String }
-  }
-],
+  customCakeImages: [
+    {
+      image: { type: String },
+      filename: { type: String },
+      originalName: { type: String },
+      size: { type: Number },
+      uploadedAt: { type: String }
+    }
+  ],
 
- referredCode: { type: String }, // NEW FIELD: Changed from referralCode to referredCode
-    referredBy: { type: Schema.Types.ObjectId, ref: 'users' }, // NEW FIELD: Reference to user who re
+  referredCode: { type: String }, // NEW FIELD: Changed from referralCode to referredCode
+  referredBy: { type: Schema.Types.ObjectId, ref: 'users' }, // NEW FIELD: Reference to user who re
   extraPersonPrice: { type: Number, default: 399 }, // Default value
   totalExtraPersonPrice: { type: Number, default: 0 }, // Default value
   noOfExtraPerson: { type: Number, default: 0 }, // Default value
-    walletRedemption: {
+  walletRedemption: {
     coinsRedeemed: {
       type: Number,
       default: 0
@@ -328,7 +333,7 @@ customCakeImages: [
   create_type: {
     type: String,
     enum: ["web", "admin"],
-}
+  }
 });
 
 module.exports = mongoose.model("bookings", booking);

@@ -1,5 +1,9 @@
 /** @format */
 
+// ========== GOOGLE DNS FIX (SABSE PEHLE) ==========
+const dns = require("dns");
+dns.setServers(["8.8.8.8", "8.8.4.4"]);   // Force Google DNS
+
 const express = require("express");
 const app = express();
 const cors = require("cors");
@@ -166,5 +170,5 @@ cron.schedule("0 */3 * * * *", () => {
 
 // app.js main listner
 app.listen(process.env.PORT, () => {
-  console.log(`The server is running on port ${process.env.PORT}`);
+console.log(`The server is running on http://localhost:${process.env.PORT}`);
 });
