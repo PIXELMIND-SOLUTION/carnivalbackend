@@ -119,6 +119,7 @@ exports.addbooking = async function (req, res) {
         staffName: staff ? staff.name : "",
         cashType: req.body.cashType,
         paymentType: req.body.paymentType,
+        source: req.body.source,
         logModifiedDate: logDate,
         expiryDateTime: expiryDateTime,
       };
@@ -188,6 +189,7 @@ exports.addbooking = async function (req, res) {
         staffName: staff ? staff.name : "",
         cashType: req.body.cashType,
         paymentType: req.body.paymentType,
+        source: req.body.source,
         logCreatedDate: logDate,
         logModifiedDate: logDate,
         expiryDateTime: expiryDateTime,

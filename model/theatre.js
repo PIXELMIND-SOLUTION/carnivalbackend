@@ -85,6 +85,19 @@ const theatre = new mongoose.Schema({
     type: String,
     enum: ["Yes", "No"],
   },
+   // ✅ NEW: Available Slots Array
+  availableSlots: [{
+    fromTime: {
+      type: String,
+    },
+    toTime: {
+      type: String,
+    },
+    isActive: {
+      type: Boolean,
+      default: true
+    }
+  }],
   logCreatedDate: {
     type: String,
     trim: true,

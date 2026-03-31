@@ -19,10 +19,11 @@ const { upload_testimoniImg } = require("../../middleware/uploadImage");
 
 testimonialRoutes.post(
   "/addtestimonial",
-  verifyAdminToken,
+  // verifyAdminToken, // Uncomment if needed
   upload_testimoniImg.fields([
     { name: "image", maxCount: 1 },
     { name: "video", maxCount: 1 },
+    { name: "profileImage", maxCount: 1 }, // Added profileImage upload
   ]),
   Testimoni.addtestimoni
 );
@@ -30,7 +31,7 @@ testimonialRoutes.post(
 //getall testimonis
 testimonialRoutes.post(
   "/getalltestimoni",
-  verifyAdminToken,
+  //verifyAdminToken,
   upload_testimoniImg.none(),
   Testimoni.getalltestimonials
 );

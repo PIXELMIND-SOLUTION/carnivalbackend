@@ -115,6 +115,8 @@ const adminBookingController = require("../../controller/admin/adminbooking.cont
 const webleadscontroller = require("../../controller/web/leads.controller");
 const extrapersonsController = require("../../controller/admin/extrapersons.controller");
 const bookingconfirmedController = require("../../controller/admin/confirmbooking.controller");
+const { getCarnivalCoupons, getBingenjoyCoupons } = require("../../controller/admin/coupon.controller");
+const { upload_blogImg, upload_bannerImg, upload_customcake } = require("../../middleware/uploadImage");
 
 // routes  small or single
 // enquiries
@@ -130,6 +132,12 @@ adminRoute.post(
   "/dashbaord",
   verifyAdminToken,
   adminDashboardController.getdashboard
+);
+
+
+adminRoute.post(
+  "/changestatus",
+  adminDashboardController.completeBookingConfirmedTillJan2026 
 );
 
 //get all bookings
@@ -159,6 +167,31 @@ adminRoute.post(
   "/booking/getallconfirmedbookings",
   adminDashboardController.getConfirmedBookingsCount
 );
+
+
+//get all pending booking count
+adminRoute.post(
+  "/booking/getallcakesbookings",
+  adminDashboardController.getCakeBookings
+);
+
+
+
+//get all pending booking count
+adminRoute.post(
+  "/booking/getprofitbycat",
+  adminDashboardController.getProductRevenueStats
+);
+
+adminRoute.post(
+  "/upload-customcake/:bookingId",
+  upload_customcake.single("customCakeImage"),
+  adminDashboardController.addCustomCakeImage
+);
+
+
+
+
 
 
 //get all cancelled booking count
@@ -213,6 +246,12 @@ adminRoute.post(
   "/booking/getbookingbyid",
   adminDashboardController.getbookingbyid
 );
+
+
+adminRoute.put(
+  "/booking/addoffereddiscount",
+  adminDashboardController.addOfferedDiscount
+);
 adminRoute.post(
   "/booking/get-bookingbyid",
   adminDashboardController.getbookingbyid
@@ -259,6 +298,20 @@ adminRoute.post(
   "/booking/invoice/:bookingId",
   adminDashboardController.generateInvoice
 );
+
+
+adminRoute.get(
+  "/booking/getallnotificatins",
+  adminDashboardController.getAllNotifications
+);
+
+
+adminRoute.get("/booking/carnivalcoupons", getCarnivalCoupons);
+adminRoute.get("/booking/bingenjoycoupons", getBingenjoyCoupons);
+
+
+// Delete notification (Admin)
+adminRoute.delete("/booking/deletenotification/:notificationId", adminDashboardController.deleteNotification);
 
 
 //update booking timing
@@ -311,17 +364,27 @@ adminRoute.post(
   adminDashboardController.getallcompletedbookings
 );
 
+
+adminRoute.get(
+  "/rewards/:userId",
+  adminDashboardController.getAllMyRewards
+);
+
 //cancelled bookings
 adminRoute.post(
   "/getallcancelledbookings",
-  verifyAdminToken,
   adminDashboardController.getallcancelledbookings
+);
+
+
+adminRoute.delete(
+  "/deletebooking/:bookingId",
+  adminDashboardController.deleteBooking
 );
 
 //get all pending bookings
 adminRoute.post(
   "/getallpendingbookings",
-  verifyAdminToken,
   adminDashboardController.getallpendingbookings
 );
 
@@ -342,6 +405,13 @@ adminRoute.post(
   "/booking/staffbookings",
   verifyAdminToken,
   adminBookingController.getStaffBookings
+);
+
+
+
+adminRoute.post(
+  "/booking/staffrevenue",
+  adminBookingController.getStaffRevenueSummaryWithDetails
 );
 
 //---------------------- leads -------------------------------------//
@@ -398,6 +468,96 @@ adminRoute.put(
   "/slotblock/byonlydate",
   verifyAdminToken,
   bookingconfirmedController.edittheatreslottimingsbydate
+);
+
+
+
+/// user login
+
+adminRoute.post(
+  "/login",
+  adminBookingController.loginUser
+);
+
+
+adminRoute.get(
+  "/myprofile/:userId",
+  adminBookingController.getProfile
+);
+
+
+
+//get user coupon code
+
+adminRoute.get(
+  "/getusercode/:userId",
+  adminBookingController.getUserReferralCodes
+);
+
+
+//blog
+
+adminRoute.post(
+  '/createblog',
+  upload_blogImg.single('featuredImage'),
+  adminDashboardController.createBlog
+);
+
+
+adminRoute.get(
+  '/allblogs',
+  adminDashboardController.getAllBlogs
+);
+
+
+adminRoute.put(
+  '/updateblog/:id',
+  upload_blogImg.single('featuredImage'),
+  adminDashboardController.updateBlog
+);
+
+adminRoute.delete(
+  '/deleteblog/:id',
+  adminDashboardController.deleteBlog
+);
+
+
+adminRoute.get(
+  '/allpublishedblogs',
+  adminDashboardController.getAllPublishedBlogs
+);
+
+
+//banner
+
+// Create Banner
+adminRoute.post(
+  "/create-banner",
+  upload_bannerImg.fields([
+    { name: "desktopImages", maxCount: 5 },
+    { name: "mobileImages", maxCount: 5 },
+  ]),
+  adminDashboardController.createBanner
+);
+// Get All Banners
+adminRoute.get("/get-banners", adminDashboardController.getAllBanners);
+
+// Update Banner
+adminRoute.put(
+  "/update-banner/:bannerId",
+  upload_bannerImg.fields([
+    { name: "desktopImages", maxCount: 5 },
+    { name: "mobileImages", maxCount: 5 },
+  ]),
+  adminDashboardController.updateBanner
+);
+
+// Delete Banner
+adminRoute.delete("/delete-banner/:id", adminDashboardController.deleteBanner);
+
+adminRoute.get(
+  '/allreffrals',
+  adminDashboardController.getAllReferrals
 );
 
 module.exports = adminRoute;

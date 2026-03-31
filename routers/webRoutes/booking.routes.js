@@ -66,9 +66,36 @@ bookingRoutes.post(
   newbookingController.updatebookingforPaymentRazorPay
 );
 
+
+bookingRoutes.post('/new/completeRazorpayPayment', newbookingController.completeRazorpayPayment);
+bookingRoutes.post('/new/checkPaymentStatus', newbookingController.checkPaymentStatus);
+
 //update plan if in case it is combo
 bookingRoutes.post(
   "/new/updatecombo",
   newbookingController.updatebookingforcombo
 );
+
+
+bookingRoutes.get(
+  "/myreffrals/:userId",
+  newbookingController.getReferralByUserId
+);
+
+bookingRoutes.get(
+  "/rewards/:userId",
+  newbookingController.getAllMyRewards
+);
+
+bookingRoutes.get(
+  "/getuserwallet/:phone",
+  newbookingController.getWalletAndBookingsByPhone
+);
+
+bookingRoutes.post(
+  '/redeemwalletpoints',
+  newbookingController.redeemWalletCoins
+);
+
+
 module.exports = bookingRoutes;

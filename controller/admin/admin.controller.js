@@ -171,63 +171,58 @@ exports.adminlogin = async function (req, res) {
     }
 
     // Check Staff login
-    const staff = await staffModel.findOne({
-      $or: [{ email }, { phone: email }],
-    });
+const staff = await staffModel.findOne({
+  $or: [{ email }, { phone: email }],
+});
 
-    if (staff) {
-      const isPasswordCorrect = password === staff.password;
+if (staff) {
+  // ✅ Use bcrypt to compare
+  const isPasswordCorrect = await bcrypt.compare(password, staff.password);
 
-      if (isPasswordCorrect) {
-        const token = jwt.sign(
-          {
-            userId: staff._id,
-            phone: staff.phone,
-            email: staff.email,
-          },
-          process.env.ADMIN_SECRET_KEY,
-          { expiresIn: process.env.ADMIN_EXPIRY_DATE }
-        );
+  if (isPasswordCorrect) {
+    const token = jwt.sign(
+      {
+        userId: staff._id,
+        phone: staff.phone,
+        email: staff.email,
+      },
+      process.env.ADMIN_SECRET_KEY,
+      { expiresIn: process.env.ADMIN_EXPIRY_DATE }
+    );
 
-        const staffData = {
-          _id: staff._id,
-          department: "Staff",
-          email: staff.email,
-          name: staff.name,
-          phone: staff.phone,
-        };
+    const staffData = {
+      _id: staff._id,
+      department: "Staff",
+      email: staff.email,
+      name: staff.name,
+      phone: staff.phone,
+    };
 
-        const role = await roleModel.findOne({ _id: new ObjectId(staff.roleId) });
+    const role = await roleModel.findOne({ _id: new ObjectId(staff.roleId) });
 
-        if (!role) {
-          return res.status(400).json({
-            success: false,
-            message: "Invalid role. Please modify staff role",
-          });
-        }
-
-        const rolesAndPermission = role.rolesAndPermission || [];
-
-        return res.status(200).json({
-          success: true,
-          message: "You have successfully logged in",
-          token,
-          user: staffData,
-          rolesAndPermission,
-        });
-      }
-
+    if (!role) {
       return res.status(400).json({
         success: false,
-        message: "User inactive or incorrect password",
+        message: "Invalid role. Please modify staff role",
       });
     }
 
-    // Neither admin nor staff found
-    return res.status(400).json({
-      success: false,
-      message: "Please provide a correct email address or phone number",
+    const rolesAndPermission = role.rolesAndPermission || [];
+
+    return res.status(200).json({
+      success: true,
+      message: "You have successfully logged in",
+      token,
+      user: staffData,
+      rolesAndPermission,
     });
+  }
+
+  return res.status(400).json({
+    success: false,
+    message: "User inactive or incorrect password",
+  });
+}
 
   } catch (error) {
     console.error("Login Error:", error);
@@ -871,3 +866,5 @@ exports.resetpassword = async function (req, res) {
     });
   }
 };
+
+

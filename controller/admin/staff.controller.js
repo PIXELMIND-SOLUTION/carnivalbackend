@@ -2,6 +2,7 @@
 const staffModel = require("../../model/staff");
 const roleModel = require("../../model/roleAndPermission");
 const departmentModel = require("../../model/department");
+const addressModel = require("../../model/address");
 const bcrypt = require("bcrypt");
 require("dotenv").config();
 const { DateTime } = require("luxon");
@@ -36,6 +37,16 @@ exports.addstaff = async function (req, res) {
       { roleName: 1 }
     );
 
+    // Fetch theater location details if assigned
+    let assignedTheaterName = "";
+    if (req.body.assignedTheaterId) {
+      const theater = await addressModel.findOne(
+        { _id: req.body.assignedTheaterId },
+        { name: 1 }
+      );
+      assignedTheaterName = theater ? theater.name : "";
+    }
+
     const staffObj = new staffModel({
       name: req.body.name,
       phone: req.body.phone,
@@ -47,6 +58,8 @@ exports.addstaff = async function (req, res) {
       roleId: req.body.roleId,
       roleName: role ? role.roleName : "",
       address: req.body.address,
+      assignedTheaterId: req.body.assignedTheaterId || null,
+      assignedTheaterName: assignedTheaterName,
       //   employeId: req.body.employeId,
       //   employeName: req.body.employeName,
       logCreatedDate: logDate,
@@ -64,7 +77,6 @@ exports.addstaff = async function (req, res) {
     res.status(400).json({ success: false, message: "Something went wrong" });
   }
 };
-
 // edit
 exports.editdstaff = async function (req, res) {
   try {
@@ -80,6 +92,16 @@ exports.editdstaff = async function (req, res) {
       { roleName: 1 }
     );
 
+    // Fetch theater location details if assigned
+    let assignedTheaterName = "";
+    if (req.body.assignedTheaterId) {
+      const theater = await addressModel.findOne(
+        { _id: req.body.assignedTheaterId },
+        { name: 1 }
+      );
+      assignedTheaterName = theater ? theater.name : "";
+    }
+
     const staff = await staffModel.findByIdAndUpdate(
       { _id: req.params.id },
       {
@@ -87,13 +109,15 @@ exports.editdstaff = async function (req, res) {
           name: req.body.name,
           phone: req.body.phone,
           email: req.body.email,
-          profilepic: req.file ? req.file.path : console.log("No Img"),
+          profilepic: req.file ? req.file.path : undefined,
           // password: bcryptedpassword,
           departmentId: req.body.departmentId,
           departmentName: department ? department.departmentName : "",
           roleId: req.body.roleId,
           roleName: role ? role.roleName : "",
           address: req.body.address,
+          assignedTheaterId: req.body.assignedTheaterId || null,
+          assignedTheaterName: assignedTheaterName,
           logModifiedDate: logDate,
         },
       },

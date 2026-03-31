@@ -7,121 +7,62 @@ const mongoose = require("mongoose");
 const slotmanagementModel = require("../../model/slotmanagenent");
 const planModel = require("../../model/plan");
 
-//get all confirmed bookings
 exports.getallconfirmedbookingsforadmin = async function (req, res) {
-  let condition = {};
-  const { fromDate, toDate, slotId, slotStartTime, slotEndTime, time } =
-    req.body; // Extract status from query parameters
-
-  var dates = req.body.logCreatedDate;
-  // for a single date to get the records on the particular day
-  var singleDate = req.body.singleDate;
-
-  // Utility function to validate date format (YYYY-MM-DD)
-  function isValidDate(dateString) {
-    const regex = /^\d{4}-\d{2}-\d{2}$/;
-    return regex.test(dateString);
-  }
-
-  // Handle singleDate parameter for records on a particular day
-  if (singleDate && isValidDate(singleDate)) {
-    // Single date provided, get records for the exact date
-    condition.date = singleDate;
-  }
-
-  // Set the condition for "booking-confirmed" and "completed"
-  condition.status = "booking-confirmed";
-  condition.transactionStatus = "completed"; // Add condition for transactionStatus
-
-  console.log(condition, "condition");
-
-  const searchQuery = req.query.searchQuery || req.body.searchQuery || "";
-
   try {
-    let pipeline = [
-      {
-        $sort: {
-          logCreatedDate: -1,
-        },
-      },
-      // {
-      //   $lookup: {
-      //     from: "payments",
-      //     localField: "_id",
-      //     foreignField: "bookingId",
-      //     as: "payment",
-      //   },
-      // },
-      // {
-      //   $unwind: {
-      //     path: "$payment",
-      //     preserveNullAndEmptyArrays: true,
-      //   },
-      // },
-      {
-        $project: {
-          orderId: 1,
-          date: 1,
-          time: 1,
-          theatreId: 1,
-          theatreName: 1,
-          occasionId: 1,
-          occasionName: 1,
-          couponId: 1,
-          couponCode: 1,
-          couponAmount: 1,
-          planId: 1,
-          planName: 1,
-          planOfferPrice: 1,
-          slotId: 1,
-          slotDate: 1,
-          slotTime: 1,
-          theatrePrice: 1,
-          extraPersonPrice: 1,
-          gst: 1,
-          subTotal: 1,
-          totalPrice: 1,
-          userName: 1,
-          userEmail: 1,
-          userPhone: 1,
-          status: 1,
-          transactionId: 1,
-          transactionStatus: 1,
-          logCreatedDate: 1,
-          cancellReason: 1,
-          products: 1,
-          type: 1,
-          decoration: 1,
-          advancePayment: 1,
-          queries: 1,  // Include queries field in the projection
+    const {
+      fromDate,
+      toDate,
+      singleDate,
+      slotId,
+      slotStartTime,
+      slotEndTime,
+      time,
+      filterType,
+      searchQuery = "",
+      page,
+      limit,
+    } = req.body;
 
-        },
-      },
-    ];
+    const isFilterApplied =
+      filterType ||
+      fromDate ||
+      toDate ||
+      singleDate ||
+      slotId ||
+      slotStartTime ||
+      slotEndTime ||
+      time ||
+      searchQuery.trim() !== "";
 
-    // Add search query filter if provided
-    if (searchQuery) {
-      pipeline.push({
-        $match: {
-          $or: [
-            { theatreName: { $regex: new RegExp(searchQuery, "i") } },
-            { userName: { $regex: new RegExp(searchQuery, "i") } },
-            { userPhone: { $regex: new RegExp(searchQuery, "i") } },
-            { orderId: { $regex: new RegExp(searchQuery, "i") } },
-            { occasionName: { $regex: new RegExp(searchQuery, "i") } },
-            { status: { $regex: new RegExp(searchQuery, "i") } },
-          ],
-        },
-      });
+    const match = { status: "booking-confirmed" };
+
+    const isValidDateString = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d);
+
+    const todayDate = new Date();
+    const today = todayDate.toISOString().slice(0, 10);
+    const yesterdayDate = new Date(todayDate);
+    yesterdayDate.setDate(yesterdayDate.getDate() - 1);
+    const yesterday = yesterdayDate.toISOString().slice(0, 10);
+
+    if (filterType === "today") {
+      match.date = today;
+    } else if (filterType === "yesterday") {
+      match.date = yesterday;
+    } else if (singleDate && isValidDateString(singleDate)) {
+      match.date = singleDate;
+    } else {
+      if (fromDate && isValidDateString(fromDate)) {
+        match.date = { ...(match.date || {}), $gte: fromDate };
+      }
+      if (toDate && isValidDateString(toDate)) {
+        match.date = { ...(match.date || {}), $lte: toDate };
+      }
     }
 
-    pipeline.push({
-      $match: condition,
-    });
+    if (slotId) match.slotId = slotId;
 
-    //slot time filter
     if (slotStartTime && slotEndTime) {
-      condition.$expr = {
+      match.$expr = {
         $and: [
           {
             $eq: [
@@ -137,85 +78,202 @@ exports.getallconfirmedbookingsforadmin = async function (req, res) {
           },
         ],
       };
+    } else if (time) {
+      match.time = time;
     }
+
+    const searchConditions = [];
+    if (searchQuery.trim() !== "") {
+      const regex = new RegExp(searchQuery, "i");
+      searchConditions.push(
+        { theatreName: { $regex: regex } },
+        { userName: { $regex: regex } },
+        { userPhone: { $regex: regex } },
+        { orderId: { $regex: regex } },
+        { occasionName: { $regex: regex } },
+        { status: { $regex: regex } },
+        { bookingSource: { $regex: regex } },
+        { heardFrom: { $regex: regex } },
+        { referredCode: { $regex: regex } } // Added referredCode to search
+      );
+    }
+
+    // Base pipeline
+    const pipeline = [{ $match: match }];
+    if (searchConditions.length > 0) {
+      pipeline.push({ $match: { $or: searchConditions } });
+    }
+
+    // Lookup theatre details (using ObjectId)
+    pipeline.push({
+      $lookup: {
+        from: "theatres",
+        localField: "theatreId",
+        foreignField: "_id",
+        as: "theatreDetails",
+      },
+    });
+    pipeline.push({
+      $unwind: { path: "$theatreDetails", preserveNullAndEmptyArrays: true },
+    });
+
+    // Lookup address details
+    pipeline.push({
+      $lookup: {
+        from: "addresses",
+        localField: "theatreDetails.address",
+        foreignField: "_id",
+        as: "addressDetails",
+      },
+    });
+    pipeline.push({
+      $unwind: { path: "$addressDetails", preserveNullAndEmptyArrays: true },
+    });
+
+    // Sorting
+    pipeline.push({ $sort: { logCreatedDate: -1 } });
+
+    // Count total
+    const countPipeline = [...pipeline, { $count: "total" }];
+    const countResult = await bookingModel.aggregate(countPipeline);
+    const totalCount = countResult.length > 0 ? countResult[0].total : 0;
+
+    // Pagination
+    let finalPage = 1;
+    let finalLimit = 10;
+    if (!isFilterApplied) {
+      finalPage = page ? parseInt(page) : 1;
+      finalLimit = limit ? parseInt(limit) : 10;
+      pipeline.push({ $skip: (finalPage - 1) * finalLimit });
+      pipeline.push({ $limit: finalLimit });
+    }
+
+    // Projection
+    pipeline.push({
+      $project: {
+        orderId: 1,
+        date: 1,
+        time: 1,
+        theatreId: 1,
+        theatreName: "$theatreDetails.name",
+        theatreImage: "$theatreDetails.image",
+        theatrePrice: "$theatreDetails.price",
+        theatreOfferPrice: "$theatreDetails.offerPrice",
+        maxPeople: "$theatreDetails.maxPeople",
+        description: "$theatreDetails.description",
+        features: "$theatreDetails.features",
+        extraPersonPrice: "$theatreDetails.extraPersonprice",
+
+        // Address fields
+        addressId: "$addressDetails._id",
+        addressName: "$addressDetails.name",
+        addressPhone: "$addressDetails.phone",
+        addressLine1: "$addressDetails.addressLine1",
+        addressLine2: "$addressDetails.addressLine2",
+        city: "$addressDetails.city",
+        state: "$addressDetails.state",
+        postalCode: "$addressDetails.postalCode",
+        country: "$addressDetails.country",
+        landmark: "$addressDetails.landmark",
+
+        // Booking fields
+        userName: 1,
+        userEmail: 1,
+        userPhone: 1,
+        status: 1,
+        transactionId: 1,
+        transactionStatus: 1,
+        logCreatedDate: 1,
+        queries: 1,
+        bookingSource: 1,
+        heardFrom: 1,
+        referredCode: 1, // Added referredCode field
+        products: 1,
+        type: 1,
+        couponCode: 1,
+        couponAmount: 1,
+        planName: 1,
+        planOfferPrice: 1,
+        theatrePrice: 1,
+        extraPersonPrice: 1,
+        gst: 1,
+        subTotal: 1,
+        totalPrice: 1,
+        occasionName: 1,
+      },
+    });
 
     const data = await bookingModel.aggregate(pipeline);
 
-    let confirmedBookingExcell = [];
+    // Excel data
+    const confirmedBookingExcell = data.map((val) => ({
+      orderId: val.orderId,
+      date: val.date,
+      time: val.time,
+      theatreName: val.theatreName,
+      theatreAddress: val.addressLine1 + ", " + val.city,
+      occasionName: val.occasionName,
+      couponCode: val.couponCode,
+      planName: val.planName,
+      planOfferPrice: val.planOfferPrice,
+      theatrePrice: val.theatrePrice,
+      extraPersonPrice: val.extraPersonPrice,
+      gst: val.gst,
+      subTotal: val.subTotal,
+      totalPrice: val.totalPrice,
+      userName: val.userName,
+      userEmail: val.userEmail,
+      userPhone: val.userPhone,
+      status: val.status,
+      transactionId: val.transactionId,
+      transactionStatus: val.transactionStatus,
+      couponAmount: val.couponAmount,
+      queries: val.queries || null,
+      bookingSource: val.bookingSource || "BingEnjoy",
+      heardFrom: val.heardFrom || "",
+      referredCode: val.referredCode || "", // Added referredCode to excel data
+    }));
 
-    let confirmedproductsListExcell = [];
+    const confirmedproductsListExcell = [];
 
-    data.map((val) => {
-      let obj = {
-        orderId: val.orderId,
-        date: val.date,
-        time: val.time,
-        theatreName: val.theatreName,
-        occasionName: val.occasionName,
-        couponCode: val.couponCode,
-        planName: val.planName,
-        planOfferPrice: val.planOfferPrice,
-        theatrePrice: val.theatrePrice,
-        extraPersonPrice: val.extraPersonPrice,
-        gst: val.gst,
-        subTotal: val.subTotal,
-        totalPrice: val.totalPrice,
-        userName: val.userName,
-        userEmail: val.userEmail,
-        userPhone: val.userPhone,
-        status: val.status,
-        transactionId: val.transactionId,
-        transactionStatus: val.transactionStatus,
-        couponAmount: val.couponAmount,
-        queries: val.queries || null,  // Add queries to the output
+    for (const val of data) {
+      let productList = [];
 
-      };
-
-      confirmedBookingExcell.push(obj);
-    });
-
-    await Promise.all(
-      data.map(async (val) => {
-        let productList = [];
-
-        if (val.type === "combo") {
-          // Fetch the plan document
-          const planId = new mongoose.Types.ObjectId(val.planId);
-          try {
-            const plan = await planModel.findById(planId).lean();
-
-            if (plan && plan.productIds && plan.productIds.length > 0) {
-              // Map productIds to product names
-              productList = plan.productIds.map((product) => ({
-                productName: product.label, // Assuming label is the product's name
-                productQuantity: 1, // Adjust quantity as needed
-              }));
-            }
-          } catch (error) {
-            console.error("Error fetching plan:", error);
+      if (val.type === "combo") {
+        try {
+          const plan = await planModel.findById(val.planId).lean();
+          if (plan?.productIds?.length > 0) {
+            productList = plan.productIds.map((p) => ({
+              productName: p.label,
+              productQuantity: 1,
+            }));
           }
-        } else if (val.products && val.products.length > 0) {
-          productList = val.products.map((product) => ({
-            productName: product.name,
-            productQuantity:
-              product.type === "cake"
-                ? product.quantity == "500"
-                  ? "500 GMS"
-                  : product.quantity + " KGS"
-                : product.quantity,
-          }));
+        } catch (e) {
+          console.error("Plan fetch error:", e);
         }
+      } else if (Array.isArray(val.products)) {
+        productList = val.products.map((prod) => ({
+          productName: prod.name,
+          productQuantity:
+            prod.type === "cake"
+              ? prod.quantity == "500"
+                ? "500 GMS"
+                : prod.quantity + " KGS"
+              : prod.quantity,
+        }));
+      }
 
-        if (productList.length > 0) {
-          confirmedproductsListExcell.push({
-            orderId: val.orderId,
-            products: productList,
-            queries: val.queries || [], // ✅ Add this line
-
-          });
-        }
-      })
-    );
+      if (productList.length > 0) {
+        confirmedproductsListExcell.push({
+          orderId: val.orderId,
+          products: productList,
+          queries: val.queries || [],
+          bookingSource: val.bookingSource || "BingEnjoy",
+          heardFrom: val.heardFrom || "",
+          referredCode: val.referredCode || "", // Added referredCode to products list
+        });
+      }
+    }
 
     return res.status(200).json({
       success: true,
@@ -223,12 +281,20 @@ exports.getallconfirmedbookingsforadmin = async function (req, res) {
       data,
       confirmedBookingExcell,
       confirmedproductsListExcell,
+      page: !isFilterApplied ? finalPage : null,
+      limit: !isFilterApplied ? finalLimit : null,
+      totalCount,
+      totalPages: !isFilterApplied ? Math.ceil(totalCount / finalLimit) : 1,
     });
   } catch (err) {
-    console.log(err);
-    res.status(400).json({ success: false, message: "Something went wrong" });
+    console.error("Error in getAllConfirmedBookingsForAdmin:", err);
+    return res.status(500).json({
+      success: false,
+      message: "Server error",
+    });
   }
 };
+
 
 //edit slot by date and for theatre
 // exports.edittheatreslottimingsbydate = async function (req, res) {

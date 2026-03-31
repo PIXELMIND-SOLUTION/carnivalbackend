@@ -22,6 +22,9 @@ const popup = new mongoose.Schema({
     default: false,
   },
 
+    type: { type: String, default: "Carnivalcastle" }, // default set
+
+
   logCreatedDate: {
     type: String,
   },

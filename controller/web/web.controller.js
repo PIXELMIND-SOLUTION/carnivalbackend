@@ -1235,94 +1235,110 @@ exports.getAlltheatresnew = async function (req, res) {
 
     console.log(slotDate, "slotDate");
 
-    // Fetch all bookings for the specified date that are either pending or completed
-    const bookings = await bookingModel
-      .find({
-        $and: [
-          {
-            $or: [
-              { transactionStatus: "payment-initiated" },
-              { transactionStatus: "completed" },
-            ],
-          },
-          { date: slotDate },
+    // Fetch ACTIVE bookings (based on status field) - EXCLUDE completed
+   const activeBookings = await bookingModel
+  .find({
+    $and: [
+      {
+        $or: [
+          { status: "payment-initiated" },
+          { status: "booking-confirmed" },  // ✅ Sirf status dekho
         ],
-      })
-      .exec();
+      },
+      { date: slotDate },
+    ],
+  })
+  .exec();
 
-    console.log("All Bookings---------------------------------++ :", bookings);
+    console.log("Active Bookings:", activeBookings.length);
 
-    // Fetch all slots (from Slot model)
+    // Fetch completed bookings
+   const completedBookings = await bookingModel
+  .find({
+    $or: [
+      { status: "completed" },
+      { transactionStatus: "completed" }
+    ],
+    date: slotDate
+  })
+  .exec();
+
+    console.log("Completed Bookings:", completedBookings.length);
+
+    // Fetch all slots
     const allSlots = await slotModel.find({}).exec();
 
-    // Fetch slot management data for comparison
+    // Fetch slot management data
     const slotManagementData = await slotManagementModel
-      .find({
-        date: slotDate, // Check both slotDate and currentDate
-      })
+      .find({ date: slotDate })
       .exec();
 
-    // Helper function to convert time to minutes for easier comparison
-    const convertTo24Hour = (time) => {
-      if (!time) return 0; // Return 0 if time is undefined
-
-      let [hour, minutePart] = time.split(":");
-      let [minute, period] = minutePart ? minutePart.split(" ") : [0, "AM"];
-
-      hour = parseInt(hour, 10);
-      minute = parseInt(minute, 10);
-
-      if (period === "PM" && hour !== 12) {
-        hour += 12;
-      }
-      if (period === "AM" && hour === 12) {
-        hour = 0; // Midnight case
-      }
-
-      return hour * 60 + minute; // Return the time in minutes since midnight for easier comparison
+    // Helper function to convert 12-hour time to 24-hour format
+    const convert12to24 = (timeStr) => {
+      if (!timeStr) return "";
+      
+      // Handle "9:00 AM" or "12:00 PM" format
+      const [time, modifier] = timeStr.split(' ');
+      let [hours, minutes] = time.split(':').map(Number);
+      
+      if (modifier === 'PM' && hours !== 12) hours += 12;
+      if (modifier === 'AM' && hours === 12) hours = 0;
+      
+      return `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}`;
     };
 
-    // Function to check if a slot is booked
-    const isSlotBooked = (theatreId, fromTime, toTime) => {
-      const fromTime24 = convertTo24Hour(fromTime);
-      const toTime24 = convertTo24Hour(toTime);
+    // Helper function to convert booking time to 24-hour format for comparison
+    const convertBookingTimeTo24 = (bookingTime) => {
+      if (!bookingTime) return "";
+      
+      // Handle "9:00 AM - 11:30 AM" format
+      const [fromPart, toPart] = bookingTime.split(' - ');
+      return `${convert12to24(fromPart)} - ${convert12to24(toPart)}`;
+    };
 
-      return bookings.some((booking) => {
-        if (booking.time && booking.time.includes(" - ")) {
-          const [bookingFromTime, bookingToTime] = booking.time.split(" - ");
+    // Helper function to convert time to minutes
+    const convertToMinutes = (time) => {
+      if (!time) return 0;
+      let [hours, minutes] = time.split(':').map(Number);
+      return hours * 60 + (minutes || 0);
+    };
 
-          const bookingFromTime24 = convertTo24Hour(bookingFromTime);
+    // Function to check if slot is booked by active bookings
+    const isSlotBookedByActiveBooking = (theatreId, fromTime, toTime) => {
+      const fromTimeMinutes = convertToMinutes(fromTime);
+      const toTimeMinutes = convertToMinutes(toTime);
 
-          const bookingToTime24 = convertTo24Hour(bookingToTime);
+      return activeBookings.some((booking) => {
+        if (!booking.time) return false;
+        
+        const bookingTime24 = convertBookingTimeTo24(booking.time);
+        const [bookingFrom, bookingTo] = bookingTime24.split(' - ');
+        
+        const bookingFromMinutes = convertToMinutes(bookingFrom);
+        const bookingToMinutes = convertToMinutes(bookingTo);
 
-          const adjustedToTime24 =
-            toTime24 < fromTime24 ? toTime24 + 1440 : toTime24;
+        // Handle overnight slots
+        const adjustedToTime = toTimeMinutes < fromTimeMinutes ? toTimeMinutes + 1440 : toTimeMinutes;
+        const adjustedBookingToTime = bookingToMinutes < bookingFromMinutes ? bookingToMinutes + 1440 : bookingToMinutes;
 
-          const adjustedBookingToTime24 =
-            bookingToTime24 < bookingFromTime24
-              ? bookingToTime24 + 1440
-              : bookingToTime24;
-
-          return (
-            booking.theatreId.toString() === theatreId.toString() &&
-            fromTime24 < adjustedBookingToTime24 &&
-            adjustedToTime24 > bookingFromTime24
-          );
-        }
-        return false;
+        return (
+          booking.theatreId.toString() === theatreId.toString() &&
+          fromTimeMinutes < adjustedBookingToTime &&
+          adjustedToTime > bookingFromMinutes
+        );
       });
     };
 
-    // Function to check against slot management data for isActive and bookings
+    // Function to check slot management
     const checkSlotInSlotManagement = (theatreId, fromTime, toTime) => {
-      const fromTime24 = convertTo24Hour(fromTime);
-      const toTime24 = convertTo24Hour(toTime);
+      const fromTimeMinutes = convertToMinutes(fromTime);
+      const toTimeMinutes = convertToMinutes(toTime);
 
       const slotMgmt = slotManagementData.find(
         (slot) =>
           slot.theatreId.toString() === theatreId.toString() &&
-          convertTo24Hour(slot.fromtime) === fromTime24 &&
-          convertTo24Hour(slot.totime) === toTime24
+          convertToMinutes(slot.fromtime) === fromTimeMinutes &&
+          convertToMinutes(slot.totime) === toTimeMinutes
       );
 
       return slotMgmt ? slotMgmt.isActive : false;
@@ -1334,13 +1350,39 @@ exports.getAlltheatresnew = async function (req, res) {
         let availableSlotsCount = 0;
         const availableSlots = [];
 
-        // Filter slots for the current theatre from the Slot model
-        const theatreSlots = allSlots.filter((slot) =>
-          slot.theatreId.equals(theatre._id)
+        // Filter bookings for this theatre
+        const theatreActiveBookings = activeBookings.filter(
+          booking => booking.theatreId.toString() === theatre._id.toString()
+        );
+        
+        const theatreCompletedBookings = completedBookings.filter(
+          booking => booking.theatreId.toString() === theatre._id.toString()
         );
 
-        // Check if slots exist in the Slot model first
-        if (theatreSlots && Array.isArray(theatreSlots)) {
+        // Create maps for quick lookup using 24-hour format
+        const activeBookingsMap = new Map();
+        theatreActiveBookings.forEach(booking => {
+          if (booking.time) {
+            activeBookingsMap.set(convertBookingTimeTo24(booking.time), true);
+          }
+        });
+
+        const completedBookingsMap = new Map();
+        theatreCompletedBookings.forEach(booking => {
+          if (booking.time) {
+            completedBookingsMap.set(convertBookingTimeTo24(booking.time), true);
+          }
+        });
+
+        console.log(`Theatre ${theatre.name} active bookings:`, Array.from(activeBookingsMap.keys()));
+        console.log(`Theatre ${theatre.name} completed bookings:`, Array.from(completedBookingsMap.keys()));
+
+        // Get slots from Slot model first
+        const theatreSlots = allSlots.filter((slot) =>
+          slot.theatreId && slot.theatreId.equals(theatre._id)
+        );
+
+        if (theatreSlots && theatreSlots.length > 0) {
           theatreSlots.forEach((slot) => {
             if (slot.timings && Array.isArray(slot.timings)) {
               slot.timings.forEach((slotTiming) => {
@@ -1348,29 +1390,43 @@ exports.getAlltheatresnew = async function (req, res) {
                   const slotFromTime = slotTiming.fromtime;
                   const slotToTime = slotTiming.totime;
                   const slotId = slotTiming._id;
+                  
+                  // Create slot time range in 24-hour format
+                  const slotTimeRange24 = `${slotFromTime} - ${slotToTime}`;
+                  
+                  // Check bookings
+                  const hasActiveBooking = activeBookingsMap.has(slotTimeRange24);
+                  const hasCompletedBooking = completedBookingsMap.has(slotTimeRange24);
+                  
                   let isBooked = false;
-
-                  if (slotDate === currentDate) {
-                    isBooked =
-                      isSlotBooked(theatre._id, slotFromTime, slotToTime) ||
-                      slotFromTime <= currentTime;
-                  } else {
-                    isBooked = isSlotBooked(
-                      theatre._id,
-                      slotFromTime,
-                      slotToTime
-                    );
+                  
+                  if (hasActiveBooking) {
+                    // Active booking exists - slot is BOOKED
+                    isBooked = true;
+                    console.log(`Slot ${slotTimeRange24} has ACTIVE booking - BOOKED`);
+                  } 
+                  else if (hasCompletedBooking) {
+                    // Only completed booking - slot is AVAILABLE
+                    isBooked = false;
+                    console.log(`Slot ${slotTimeRange24} has COMPLETED booking - AVAILABLE`);
+                  }
+                  else {
+                    // No booking - check other conditions
+                    if (slotDate === currentDate) {
+                      const currentTimeMinutes = convertToMinutes(currentTime);
+                      const slotFromTimeMinutes = convertToMinutes(slotFromTime);
+                      isBooked = slotFromTimeMinutes <= currentTimeMinutes;
+                    }
                   }
 
-                  // Check against slot management for isActive
+                  // Check slot management
                   const isSlotActive = checkSlotInSlotManagement(
                     theatre._id,
                     slotFromTime,
                     slotToTime
                   );
 
-                  // If the slot is active, mark it as booked
-                  if (isSlotActive && !isBooked) {
+                  if (isSlotActive && !isBooked && !hasActiveBooking) {
                     isBooked = true;
                   }
 
@@ -1384,38 +1440,49 @@ exports.getAlltheatresnew = async function (req, res) {
                     isBooked,
                     isActive: isSlotActive,
                     _id: slotId,
+                    ...(hasActiveBooking && { debug: "Booked (active)" }),
+                    ...(hasCompletedBooking && !hasActiveBooking && { debug: "Available (completed)" })
                   });
                 }
               });
             }
           });
-        }
-
-        // If no slots are available in the Slot model, check in the Theatre model
-        if (availableSlotsCount === 0 && Array.isArray(theatre.availableSlots)) {
+        } 
+        // Fallback to theatre.availableSlots
+        else if (Array.isArray(theatre.availableSlots) && theatre.availableSlots.length > 0) {
           theatre.availableSlots.forEach((slotTiming) => {
             const slotFromTime = slotTiming.fromTime;
             const slotToTime = slotTiming.toTime;
             const slotId = slotTiming._id;
-            let isBooked = slotTiming.isBooked;
-
-            if (slotDate === currentDate) {
-              isBooked =
-                isSlotBooked(theatre._id, slotFromTime, slotToTime) ||
-                slotFromTime <= currentTime;
-            } else {
-              isBooked = isSlotBooked(theatre._id, slotFromTime, slotToTime);
+            
+            const slotTimeRange24 = `${slotFromTime} - ${slotToTime}`;
+            
+            const hasActiveBooking = activeBookingsMap.has(slotTimeRange24);
+            const hasCompletedBooking = completedBookingsMap.has(slotTimeRange24);
+            
+            let isBooked = false;
+            
+            if (hasActiveBooking) {
+              isBooked = true;
+            }
+            else if (hasCompletedBooking) {
+              isBooked = false;
+            }
+            else {
+              if (slotDate === currentDate) {
+                const currentTimeMinutes = convertToMinutes(currentTime);
+                const slotFromTimeMinutes = convertToMinutes(slotFromTime);
+                isBooked = slotFromTimeMinutes <= currentTimeMinutes;
+              }
             }
 
-            // Check against slot management for isActive
             const isSlotActive = checkSlotInSlotManagement(
               theatre._id,
               slotFromTime,
               slotToTime
             );
 
-            // If the slot is active, mark it as booked
-            if (isSlotActive && !isBooked) {
+            if (isSlotActive && !isBooked && !hasActiveBooking) {
               isBooked = true;
             }
 
@@ -1429,6 +1496,8 @@ exports.getAlltheatresnew = async function (req, res) {
               isBooked,
               isActive: isSlotActive,
               _id: slotId,
+              ...(hasActiveBooking && { debug: "Booked (active)" }),
+              ...(hasCompletedBooking && !hasActiveBooking && { debug: "Available (completed)" })
             });
           });
         }
@@ -1441,11 +1510,9 @@ exports.getAlltheatresnew = async function (req, res) {
       })
     );
 
-    // Send response with theatres and available slots count
     res.status(200).json({
       success: true,
-      message:
-        "Theatres with available slots count and timings retrieved successfully",
+      message: "Theatres with available slots retrieved successfully",
       theatres: theatresWithSlotCount,
     });
   } catch (err) {
@@ -1453,7 +1520,6 @@ exports.getAlltheatresnew = async function (req, res) {
     res.status(400).json({ success: false, message: "Something went wrong" });
   }
 };
-
 //------------------ ADMIN APIS GET ALL THEATRES HOME PAGE AND SLOTBY DATE PASSING THEATREID --------//
 //20th sep chnaged
 //has been changed the getall theatres and getslotbydate for admin

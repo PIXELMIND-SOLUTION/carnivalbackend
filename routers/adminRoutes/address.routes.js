@@ -28,8 +28,10 @@ addressRoutes.get(
 // add theatre
 addressRoutes.put(
   "/update-address/:addressId",
+  upload_addressImg.fields([{ name: "image", maxCount: 1 }]),  // ✅ same as add route
   Address.updateAddress
 );
+
 
 
 // add theatre

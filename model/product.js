@@ -61,7 +61,6 @@ const product = new mongoose.Schema({
   },
   cakeType: {
     type: String,
-    enum: ["egg", "eggless"],
   },
   cakePremiumOrNormal: {
     type: String,

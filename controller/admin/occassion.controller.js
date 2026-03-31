@@ -42,19 +42,52 @@ exports.getAlloccasions = async function (req, res) {
       };
     }
     console.log(condition);
-    const occasions = await occasionModel.find(condition).sort({
-      logCreatedDate: -1,
+    
+    // Define custom sort order with priority values
+    const customOrder = {
+      "Birthday": 1,
+      "kids birthday": 2,
+      "Anniversary": 3,
+      "Bride To Be": 4,
+      "Marriage Proposal": 5,
+      "Love Proposal": 6,
+      "Groom To Be": 7,
+      "Mom To Be": 8,
+      "FareWell": 9,
+      "Bon voyage": 10
+    };
+    
+    const occasions = await occasionModel.aggregate([
+      { $match: condition },
+      {
+        $addFields: {
+          sortPriority: {
+            $switch: {
+              branches: Object.entries(customOrder).map(([name, priority]) => ({
+                case: { $eq: ["$name", name] },
+                then: priority
+              })),
+              default: 999 // High number for new additions (will appear after custom ones)
+            }
+          }
+        }
+      },
+      { $sort: { sortPriority: 1, logCreatedDate: -1 } }
+    ]);
+    
+    res.status(200).json({
+      success: true,
+      message: "Occasion's have been retrieved successfully",
+      occasions: occasions
     });
-    if (occasions) {
-      res.status(200).json({
-        success: true,
-        message: "Occasion's have been retrived successfully",
-        occasions: occasions,
-      });
-    }
-  } catch (err) {
-    console.log(err);
-    res.status(400).json({ success: false, message: "Something went wrong" });
+    
+  } catch (error) {
+    console.error("Error in getAlloccasions:", error);
+    res.status(500).json({
+      success: false,
+      message: "Error retrieving occasions",
+      error: error.message
+    });
   }
 };
 

@@ -48,7 +48,7 @@ const payment = new mongoose.Schema({
   //
   paymentType: {
     type: String,
-    enum: ["partialpayment", "fullpayment"],
+    enum: ["partialpayment", "fullpayment", 'online'],
   },
   advancePayment: {
     type: String,

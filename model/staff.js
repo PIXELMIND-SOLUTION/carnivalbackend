@@ -35,6 +35,13 @@ const staff = new mongoose.Schema({
     enum: ["active", "inactive"],
     default: "active",
   },
+   assignedTheaterId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Address' // Assuming your theater locations are stored in addresses collection
+  },
+  assignedTheaterName: {
+    type: String,
+  },
 
   logCreatedDate: {
     type: String,

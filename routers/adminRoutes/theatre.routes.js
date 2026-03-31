@@ -43,7 +43,7 @@ theatreRoutes.put(
   "/edittheatre/:id",
   verifyAdminToken,
   upload_theatreImg.fields([
-    { name: "image", maxCount: 1 },
+    { name: "image", maxCount: 10 },
     { name: "video", maxCount: 1 },
   ]),
   Theatre.edittheatre

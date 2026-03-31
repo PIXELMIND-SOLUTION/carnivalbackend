@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
-const testimonial = new mongoose.Schema({
+
+const testimonialSchema = new mongoose.Schema({
   name: {
     type: String,
     trim: true,
@@ -7,7 +8,13 @@ const testimonial = new mongoose.Schema({
   image: {
     type: String,
   },
+  profileImage: {          // New field added
+    type: String,
+  },
   video: {
+    type: String,
+  },
+  videoId: {
     type: String,
   },
   rating: {
@@ -18,14 +25,28 @@ const testimonial = new mongoose.Schema({
     type: String,
     trim: true,
   },
+  occasion: {              // New field added
+    type: String,
+    trim: true,
+  },
+  location: {              // New field added
+    type: String,
+    trim: true,
+  },
+  role: {
+    type: String,
+    default: "user",
+  },
   type: {
     type: String,
-    enum: ["Yes", "No"],
   },
   status: {
     type: String,
     enum: ["active", "inactive"],
     default: "active",
+  },
+  websiteFor: {
+    type: String,
   },
   logCreatedDate: {
     type: String,
@@ -36,4 +57,5 @@ const testimonial = new mongoose.Schema({
     trim: true,
   },
 });
-module.exports = mongoose.model("testimonials", testimonial);
+
+module.exports = mongoose.model("testimonials", testimonialSchema);

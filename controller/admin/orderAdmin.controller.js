@@ -8,7 +8,7 @@ const OrderedProducts = require("../../model/orderedProducts");
 const staffModel = require("../../model/staff");
 const { DateTime } = require("luxon");
 
-//add order
+// add order
 exports.addOrder = async function (req, res) {
   try {
     console.log("req.body", req.body);
@@ -18,8 +18,7 @@ exports.addOrder = async function (req, res) {
 
     const admin = await Admin.findOne({ _id: req.userId });
 
-    //
-    //if staff adds pos
+    // if staff adds pos
     const staff = await staffModel.findOne({ _id: req.userId }, { name: 1 });
 
     // Console log the staffId and staffName
@@ -49,13 +48,14 @@ exports.addOrder = async function (req, res) {
       const productsData = await Promise.all(
         products.map(async function (item) {
           const stock = await Stock.findById(item.productId);
-          // const stockQty = parseFloat(stock.quantity);
           const stockQty = parseFloat(stock.finalQuantity);
           const itemQty = parseFloat(item.quantity);
+          
           if (!isNaN(stockQty) && !isNaN(itemQty)) {
             if (stockQty >= itemQty) {
               const updatedQuantity = (stockQty - itemQty).toFixed();
 
+              // IMPORTANT FIX: Use tax from frontend request
               let productsobj = {
                 date: logDate.slice(0, 10),
                 time,
@@ -64,39 +64,24 @@ exports.addOrder = async function (req, res) {
                 stockImage: stock.image,
                 quantity: item.quantity,
                 amount: stock.price,
-                tax: stock.tax,
-                //tax: item.tax,
-                // adminId: admin._id,
-                // adminName: admin.name,
+                tax: item.tax || "0", // FIXED: Use tax from frontend, not from stock
                 adminId: admin ? req.userId : null,
                 adminName: admin ? admin.name : "",
                 totalprice: item.totalprice,
-                //
-                //staffs
                 staffId: staff ? req.userId : null,
                 staffName: staff ? staff.name : "",
                 logCreatedDate: logDate,
                 logModifiedDate: logDate,
               };
-              // const updateStock = await Stock.findByIdAndUpdate(
-              //   item.productId,
-              //   {
-              //     $set: {
-              //       quantity: updatedQuantity,
-              //       // finalQuantity: updatedQuantity,
-              //       logModifiedDate: logDate,
-              //       status: stockQty - itemQty > 0,
-              //     },
-              //   },
-              //   { new: true }
-              // );
+
+              // Update stock quantity
               const updateStock = await Stock.updateMany(
-                { subCategoryId: stock.subCategoryId }, // Filter by subCategoryId
+                { subCategoryId: stock.subCategoryId },
                 {
                   $set: {
                     finalQuantity: updatedQuantity,
                     logModifiedDate: logDate,
-                    status: updatedQuantity > 0, // Ensure the status reflects the new quantity
+                    status: updatedQuantity > 0,
                   },
                 },
                 { new: true }
@@ -141,14 +126,12 @@ exports.addOrder = async function (req, res) {
           customerName: customerName,
           customerPhone: customerPhone,
           subAmount: req.body.subAmount,
-          totalAmount: req.body.totalAmount,
+          totalPrice: req.body.totalPrice, // Make sure field name matches schema
           couponAmount: req.body.couponAmount,
           onlinePrice: req.body.onlinePrice,
           cashPrice: req.body.cashPrice,
           moneyType: req.body.moneyType,
-          gst: req.body.gst,
-          // adminId: admin._id,
-          // adminName: admin.name,
+          tax: req.body.tax, // Use tax from request
           adminId: admin ? req.userId : null,
           adminName: admin ? admin.name : "",
           staffId: staff ? req.userId : null,
@@ -156,33 +139,28 @@ exports.addOrder = async function (req, res) {
           logCreatedDate: logDate,
           logModifiedDate: logDate,
         });
-        // new
       } else {
         // Update existing Order with new amounts
-        // existingOrder.subAmount += req.body.subAmount;
-        // existingOrder.totalAmount += req.body.totalAmount;
-        // if (req.body.onlinePrice !== undefined) {
-        //   existingOrder.onlinePrice = req.body.onlinePrice;
-        // }
-        // Sum existing and new amounts
         existingOrder.subAmount = (
           parseFloat(existingOrder.subAmount) + parseFloat(req.body.subAmount)
         ).toFixed(2);
-        existingOrder.totalAmount = (
-          parseFloat(existingOrder.totalAmount) +
-          parseFloat(req.body.totalAmount)
+        existingOrder.totalPrice = (
+          parseFloat(existingOrder.totalPrice) +
+          parseFloat(req.body.totalPrice)
         ).toFixed(2);
+        
         if (req.body.cashPrice !== undefined) {
           existingOrder.cashPrice = req.body.cashPrice;
         }
         if (req.body.moneyType !== undefined) {
           existingOrder.moneyType = req.body.moneyType;
         }
+        if (req.body.tax !== undefined) {
+          existingOrder.tax = parseFloat(req.body.tax).toFixed(2);
+        }
         existingOrder.logModifiedDate = logDate;
       }
-      if (req.body.gst !== undefined) {
-        existingOrder.gst = parseFloat(req.body.gst).toFixed(2); // Ensure it's a float and format to 2 decimal places
-      }
+
       // Add new products to existing or new Order
       const productsArray = productsData.map((obj) => {
         const newObj = { ...obj, orderId: existingOrder._id };
@@ -311,6 +289,127 @@ exports.getAllorders = async function (req, res) {
   }
 };
 
+
+
+
+exports.getProductSalesReport = async function (req, res) {
+  try {
+
+    const { month, year, startDate, endDate } = req.query;
+
+    let matchStage = { status: "active" };
+
+    if (startDate && endDate) {
+      matchStage.logCreatedDate = {
+        $gte: new Date(startDate),
+        $lte: new Date(endDate)
+      };
+    }
+
+    const pipeline = [
+
+      { $match: matchStage },
+
+      // convert fields
+      {
+        $addFields: {
+          orderDate: { $toDate: "$logCreatedDate" },
+          qty: { $toDouble: "$quantity" },
+          sellingPrice: { $toDouble: "$amount" }
+        }
+      }
+
+    ];
+
+    // 📅 Month + Year filter
+    if (month && year) {
+      pipeline.push({
+        $match: {
+          $expr: {
+            $and: [
+              { $eq: [{ $month: "$orderDate" }, Number(month)] },
+              { $eq: [{ $year: "$orderDate" }, Number(year)] }
+            ]
+          }
+        }
+      });
+    }
+
+    pipeline.push(
+
+      {
+        $group: {
+          _id: "$stockId",
+          productName: { $first: "$stockName" },
+          productImage: { $first: "$stockImage" },
+          totalQuantitySold: { $sum: "$qty" },
+          totalRevenue: { $sum: { $multiply: ["$qty", "$sellingPrice"] } }
+        }
+      },
+
+      {
+        $lookup: {
+          from: "stocks",
+          localField: "_id",
+          foreignField: "_id",
+          as: "stock"
+        }
+      },
+
+      { $unwind: { path: "$stock", preserveNullAndEmptyArrays: true } },
+
+      {
+        $addFields: {
+          purchasePrice: "$stock.purchaseAmount",
+          totalCost: {
+            $multiply: ["$totalQuantitySold", "$stock.purchaseAmount"]
+          }
+        }
+      },
+
+      {
+        $addFields: {
+          profit: {
+            $subtract: ["$totalRevenue", "$totalCost"]
+          }
+        }
+      },
+
+      {
+        $project: {
+          _id: 0,
+          productId: "$_id",
+          productName: 1,
+          productImage: 1,
+          purchasePrice: 1,
+          totalQuantitySold: 1,
+          totalRevenue: { $round: ["$totalRevenue", 2] },
+          totalCost: { $round: ["$totalCost", 2] },
+          profit: { $round: ["$profit", 2] }
+        }
+      },
+
+      { $sort: { totalQuantitySold: -1 } }
+
+    );
+
+    const result = await OrderedProducts.aggregate(pipeline);
+
+    res.status(200).json({
+      success: true,
+      message: "Product sales report fetched successfully",
+      totalProducts: result.length,
+      data: result
+    });
+
+  } catch (error) {
+    console.error("❌ Error generating product report:", error);
+    res.status(500).json({
+      success: false,
+      message: "Server error"
+    });
+  }
+};
 // order edit
 exports.editOrder = async function (req, res) {
   try {

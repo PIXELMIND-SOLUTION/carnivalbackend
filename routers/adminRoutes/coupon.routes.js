@@ -32,4 +32,26 @@ couponRoutes.delete(
   couponController.deleteCoupon
 );
 
+couponRoutes.get(
+  "/getallbingenjoycoupons",
+  couponController.getBingenjoyCoupons
+);
+
+
+
+couponRoutes.get(
+  "/getallcarnivalcoupons",
+  couponController.getCarnivalCoupons
+);
+
+
+
+/// redeeem routes
+
+couponRoutes.post("/addredeem", couponController.createRedeemAmount);
+couponRoutes.get("/allredeem", couponController.getAllRedeemAmounts);
+couponRoutes.put("/updateredeem/:id", couponController.updateRedeemAmount);
+couponRoutes.delete("/deleteredeem/:id", couponController.deleteRedeemAmount);
+
+
 module.exports = couponRoutes;

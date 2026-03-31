@@ -137,7 +137,6 @@ exports.getAlltheatres = async function (req, res) {
 
 
 
-//   edit theatre
 exports.edittheatre = async function (req, res) {
   try {
     const istDateTime = DateTime.now().setZone("Asia/Kolkata");
@@ -163,9 +162,19 @@ exports.edittheatre = async function (req, res) {
       });
     }
 
+    // ✅ Handle availableSlots
+    let availableSlots = [];
+    try {
+      availableSlots = JSON.parse(req.body.availableSlots || "[]");
+    } catch (err) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid JSON format for 'availableSlots'",
+      });
+    }
+
     // ✅ Handle address field (ID or full object)
     let addressId = null;
-
     if (req.body.address) {
       if (typeof req.body.address === "string" && /^[a-f\d]{24}$/i.test(req.body.address)) {
         addressId = req.body.address;
@@ -197,34 +206,50 @@ exports.edittheatre = async function (req, res) {
       }
     }
 
-    // Prepare update object
+    // ✅ Helper function to convert "null" strings to actual null
+    const convertNullStrings = (value) => {
+      if (value === "null" || value === null) return null;
+      return value;
+    };
+
+    // Prepare update object with null handling
     const updateObj = {
       name: req.body.name,
       description: req.body.description,
-      price: req.body.price,
-      offerPrice: req.body.offerPrice,
-      maxPeople: req.body.maxPeople,
+      price: convertNullStrings(req.body.price),
+      offerPrice: convertNullStrings(req.body.offerPrice),
+      maxPeople: convertNullStrings(req.body.maxPeople),
       features: features.length === 0 ? [] : features,
       batchType: req.body.batchType,
-      extraPersonprice: req.body.extraPersonprice,
+      extraPersonprice: convertNullStrings(req.body.extraPersonprice),
       extraPerson: req.body.extraPerson,
       link: req.body.link,
-      maxSeating: req.body.maxSeating,
-      oneandhalfslotPrice: req.body.oneandhalfslotPrice,
-      onehalfanhourExtraPersonPrice: req.body.onehalfanhourExtraPersonPrice,
+      maxSeating: convertNullStrings(req.body.maxSeating),
+      oneandhalfslotPrice: convertNullStrings(req.body.oneandhalfslotPrice),
+      onehalfanhourExtraPersonPrice: convertNullStrings(req.body.onehalfanhourExtraPersonPrice),
+      availableSlots, // Add this if you want to update availableSlots too
       address: addressId,
       logModifiedDate: logDate,
     };
+
+    // Remove undefined fields and fields with null values (if your schema allows null)
+    Object.keys(updateObj).forEach(key => {
+      if (updateObj[key] === undefined) {
+        delete updateObj[key];
+      }
+    });
 
     // Update images only if new images are uploaded
     if (imagePaths.length > 0) {
       updateObj.image = imagePaths;
     }
 
+    console.log("Update object:", updateObj);
+
     const theatre = await theatreModel.findByIdAndUpdate(
       req.params.id,
       { $set: updateObj },
-      { new: true }
+      { new: true, runValidators: true }
     );
 
     if (theatre) {
@@ -241,7 +266,6 @@ exports.edittheatre = async function (req, res) {
     res.status(500).json({ success: false, message: "Server Error: Unable to update theatre" });
   }
 };
-
 
 // delete occasion
 // exports.delettheatre = async function (req, res) {
@@ -289,25 +313,68 @@ exports.delettheatre = async function (req, res) {
   }
 };
 
-// getbyid
+// ✅ Get Theatre By ID with Slots (No Booking Check)
 exports.getthearebyid = async function (req, res) {
   try {
-    const theatre = await theatreModel.findOne(
-      { _id: req.body.id },
-      { logCreatedDate: 0, logModifiedDate: 0, __v: 0 }
-    ).populate("address"); // ← populate address here
-
-    if (theatre) {
-      res.status(200).json({
-        success: true,
-        message: "Theatre details have been retrieved successfully",
-        theatre,
-      });
-    } else {
-      res.status(400).json({ success: false, message: "Bad request" });
+    const theatreId = req.body.id;
+    if (!theatreId) {
+      return res.status(400).json({ success: false, message: "Theatre ID is required" });
     }
+
+    // Fetch theatre by ID
+    const theatre = await theatreModel
+      .findOne(
+        { _id: theatreId },
+        { logCreatedDate: 0, logModifiedDate: 0, __v: 0 }
+      )
+      .populate("address");
+
+    if (!theatre) {
+      return res.status(404).json({ success: false, message: "Theatre not found" });
+    }
+
+    // Fetch slots of this theatre
+    const allSlots = await slotModel.find({ theatreId: theatreId }).exec();
+
+    let availableSlotsCount = 0;
+    const availableSlots = [];
+
+    if (allSlots && Array.isArray(allSlots)) {
+      allSlots.forEach((slot) => {
+        if (slot.timings && Array.isArray(slot.timings)) {
+          slot.timings.forEach((slotTiming) => {
+            if (slotTiming.fromtime && slotTiming.totime) {
+              const slotFromTime = slotTiming.fromtime;
+              const slotToTime = slotTiming.totime;
+              const slotId = slotTiming._id;
+
+              // Sirf slot list karna hai → bookings ka check nahi
+              availableSlotsCount++;
+
+              availableSlots.push({
+                fromTime: slotFromTime,
+                toTime: slotToTime,
+                isActive: slotTiming.isActive,
+                _id: slotId,
+              });
+            }
+          });
+        }
+      });
+    }
+
+    // Send theatre + slots
+    res.status(200).json({
+      success: true,
+      message: "Theatre details with slots retrieved successfully",
+      theatre: {
+        ...theatre.toObject(),
+        availableSlotsCount,
+        availableSlots,
+      },
+    });
   } catch (err) {
-    console.log(err);
+    console.error(err);
     res.status(400).json({ success: false, message: "Something went wrong" });
   }
 };

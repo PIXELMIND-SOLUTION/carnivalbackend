@@ -75,30 +75,35 @@ exports.updateAddress = async (req, res) => {
     const istDateTime = DateTime.now().setZone("Asia/Kolkata");
     const logDate = istDateTime.toISO({ includeOffset: true });
 
-    console.log(req.files);
-    console.log(req.body);
+    const { addressId } = req.params;
 
-    // Get addressId from URL params
-    const { addressId } = req.params;  // Now using URL parameter
     if (!addressId) {
       return res.status(400).json({ success: false, message: "Address ID is required" });
     }
 
-    // Handle image upload (if provided)
+    // ✅ Log for debugging
+    console.log("Files received:", req.files);
+    console.log("Body received:", req.body);
+
+    // ✅ Handle image update
     let imagePath = "";
     const uploadImageFile =
-      req.files && req.files.image ? req.files.image[0] : null;
+      req.files && req.files.image && req.files.image.length > 0
+        ? req.files.image[0]
+        : null;
+
     if (uploadImageFile) {
       imagePath = uploadImageFile.path;
     }
 
-    // Find the address by addressId
+    // ✅ Find the address by ID
     const address = await AddressModel.findOne({ _id: addressId });
+
     if (!address) {
       return res.status(404).json({ success: false, message: "Address not found" });
     }
 
-    // Update the address fields
+    // ✅ Update fields if provided
     address.name = req.body.name || address.name;
     address.phone = req.body.phone || address.phone;
     address.addressLine1 = req.body.addressLine1 || address.addressLine1;
@@ -108,24 +113,27 @@ exports.updateAddress = async (req, res) => {
     address.postalCode = req.body.postalCode || address.postalCode;
     address.country = req.body.country || address.country;
     address.landmark = req.body.landmark || address.landmark;
-    if (imagePath) address.image = imagePath;  // Update image if provided
+
+    if (imagePath) {
+      address.image = imagePath; // ✅ Overwrite existing image path
+    }
+
     address.logModifiedDate = logDate;
 
-    // Save the updated address
+    // ✅ Save updated address
     const updatedAddress = await address.save();
-    if (updatedAddress) {
-      res
-        .status(200)
-        .json({ success: true, message: "Address has been updated", data: updatedAddress });
-    } else {
-      res.status(400).json({ success: false, message: "Failed to update address" });
-    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Address has been updated",
+      data: updatedAddress,
+    });
+
   } catch (err) {
-    console.log(err);
-    res.status(400).json({ success: false, message: "Something went wrong" });
+    console.error("Update address error:", err);
+    return res.status(500).json({ success: false, message: "Something went wrong", error: err.message });
   }
 };
-
 
 exports.deleteAddress = async (req, res) => {
   try {

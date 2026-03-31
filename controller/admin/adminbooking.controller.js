@@ -432,6 +432,7 @@ exports.addbooking = async function (req, res) {
         decoration: req.body.decoration,
         cashType: req.body.cashType,
         productId: req.body.productId,
+        source: req.body.source, 
         logModifiedDate: logDate,
       };
 
@@ -492,6 +493,7 @@ exports.addbooking = async function (req, res) {
         decoration: req.body.decoration,
         cashType: req.body.cashType,
         productId: req.body.productId,
+        source: req.body.source,
         logCreatedDate: logDate,
         logModifiedDate: logDate, // Set both created and modified date for new bookings
       });
@@ -1035,5 +1037,473 @@ exports.updateBooking = async function (req, res) {
   } catch (err) {
     console.log(err);
     res.status(400).json({ success: false, message: "Something went wrong" });
+  }
+};
+
+
+
+// staffRevenueController.js
+exports.getStaffRevenueSummaryWithDetails = async function (req, res) {
+  try {
+    const { fromDate, toDate, filterType } = req.body;
+    
+    console.log("📥 Received request:", { fromDate, toDate, filterType });
+
+    const matchStage = {};
+
+    // ------------------------
+    // Predefined Filters
+    // ------------------------
+    if (filterType && !fromDate && !toDate) {
+      const now = new Date();
+      const currentYear = now.getFullYear();
+      const currentMonth = now.getMonth();
+      
+      // Convert to IST for consistent comparison
+      const istNow = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Kolkata" }));
+      
+      let startDate, endDate;
+      
+      switch(filterType) {
+        case "Today":
+          startDate = new Date(istNow);
+          startDate.setHours(0, 0, 0, 0);
+          endDate = new Date(istNow);
+          endDate.setHours(23, 59, 59, 999);
+          break;
+          
+        case "This Week": {
+          const day = istNow.getDay(); // 0 = Sunday
+          startDate = new Date(istNow);
+          startDate.setDate(istNow.getDate() - day);
+          startDate.setHours(0, 0, 0, 0);
+          
+          endDate = new Date(istNow);
+          endDate.setHours(23, 59, 59, 999);
+          break;
+        }
+        
+        case "Last Week": {
+          const day = istNow.getDay();
+          const endOfLastWeek = new Date(istNow);
+          endOfLastWeek.setDate(istNow.getDate() - day - 1);
+          endOfLastWeek.setHours(23, 59, 59, 999);
+          
+          const startOfLastWeek = new Date(endOfLastWeek);
+          startOfLastWeek.setDate(endOfLastWeek.getDate() - 6);
+          startOfLastWeek.setHours(0, 0, 0, 0);
+          
+          startDate = startOfLastWeek;
+          endDate = endOfLastWeek;
+          break;
+        }
+        
+        case "This Month":
+          startDate = new Date(currentYear, currentMonth, 1);
+          startDate.setHours(0, 0, 0, 0);
+          endDate = new Date(istNow);
+          endDate.setHours(23, 59, 59, 999);
+          break;
+          
+        case "Last Month": {
+          startDate = new Date(currentYear, currentMonth - 1, 1);
+          startDate.setHours(0, 0, 0, 0);
+          
+          endDate = new Date(currentYear, currentMonth, 0);
+          endDate.setHours(23, 59, 59, 999);
+          break;
+        }
+        
+        case "This Year":
+          startDate = new Date(currentYear, 0, 1);
+          startDate.setHours(0, 0, 0, 0);
+          endDate = new Date(istNow);
+          endDate.setHours(23, 59, 59, 999);
+          break;
+          
+        case "Last Year": {
+          startDate = new Date(currentYear - 1, 0, 1);
+          startDate.setHours(0, 0, 0, 0);
+          
+          endDate = new Date(currentYear - 1, 11, 31);
+          endDate.setHours(23, 59, 59, 999);
+          break;
+        }
+        
+        default:
+          // No filter
+          break;
+      }
+      
+      if (startDate && endDate) {
+        // Convert to UTC for MongoDB comparison
+        matchStage.$expr = {
+          $and: [
+            {
+              $gte: [
+                { $dateFromString: { dateString: "$logCreatedDate" } },
+                startDate
+              ]
+            },
+            {
+              $lte: [
+                { $dateFromString: { dateString: "$logCreatedDate" } },
+                endDate
+              ]
+            }
+          ]
+        };
+        
+        console.log(`📅 ${filterType} filter:`, {
+          start: startDate,
+          end: endDate
+        });
+      }
+    }
+    
+    // ------------------------
+    // Custom Date Range Filter
+    // ------------------------
+    else if (fromDate && toDate) {
+      matchStage.$expr = {
+        $and: [
+          { 
+            $gte: [
+              { 
+                $dateToString: { 
+                  format: "%Y-%m-%d", 
+                  date: { $dateFromString: { dateString: "$logCreatedDate" } }
+                } 
+              },
+              fromDate
+            ]
+          },
+          { 
+            $lte: [
+              { 
+                $dateToString: { 
+                  format: "%Y-%m-%d", 
+                  date: { $dateFromString: { dateString: "$logCreatedDate" } }
+                } 
+              },
+              toDate
+            ]
+          }
+        ]
+      };
+      
+      console.log("📅 Custom date filter:", {
+        from: fromDate,
+        to: toDate
+      });
+    }
+
+    console.log("🔍 Match stage:", JSON.stringify(matchStage, null, 2));
+
+    const bookings = await bookingModel.aggregate([
+      { $match: matchStage },
+
+      // staff lookup
+      {
+        $lookup: {
+          from: "staffs",
+          localField: "staffId",
+          foreignField: "_id",
+          as: "staff",
+        },
+      },
+
+      {
+        $unwind: {
+          path: "$staff",
+          preserveNullAndEmptyArrays: true,
+        },
+      },
+
+      {
+        $project: {
+          staffId: 1,
+          adminId: 1,
+          adminName: 1,
+          orderId: 1,
+          status: 1,
+          totalPrice: 1,
+          date: 1,
+          time: 1,
+          logCreatedDate: 1,
+
+          staffName: "$staff.name",
+          staffPhone: "$staff.phone",
+          staffEmail: "$staff.email",
+          staffAddress: "$staff.address",
+        },
+      },
+    ]);
+
+    console.log(`📊 Found ${bookings.length} bookings`);
+
+    if (bookings.length > 0) {
+      console.log("📋 Sample booking:", {
+        orderId: bookings[0].orderId,
+        logCreatedDate: bookings[0].logCreatedDate,
+        date: bookings[0].date
+      });
+    } else {
+      // Debug: Check if there are ANY bookings in the collection
+      const totalBookings = await bookingModel.countDocuments();
+      console.log(`📊 Total bookings in collection: ${totalBookings}`);
+      
+      // Check a few bookings to see their logCreatedDate format
+      const sampleDocs = await bookingModel.find().limit(3);
+      console.log("📋 Sample logCreatedDate formats:", sampleDocs.map(doc => ({
+        orderId: doc.orderId,
+        logCreatedDate: doc.logCreatedDate,
+        type: typeof doc.logCreatedDate
+      })));
+    }
+
+    const grouped = {};
+
+    bookings.forEach((booking) => {
+      let id;
+      let name;
+      let phone = "";
+      let email = "";
+      let address = "";
+
+      // ⭐ Decide group (staff or admin)
+      if (booking.staffId) {
+        id = booking.staffId.toString();
+        name = booking.staffName;
+        phone = booking.staffPhone;
+        email = booking.staffEmail;
+        address = booking.staffAddress;
+      } else if (booking.adminId) {
+        id = booking.adminId.toString();
+        name = booking.adminName || "Admin";
+      } else {
+        return;
+      }
+
+      if (!grouped[id]) {
+        grouped[id] = {
+          staffId: id,
+          staffName: name,
+          staffPhone: phone,
+          staffEmail: email,
+          staffAddress: address,
+
+          totalRevenue: 0,
+          totalBookings: 0,
+          completedBookings: 0,
+          cancelledBookings: 0,
+          pendingBookings: 0,
+          bookingDetails: [],
+        };
+      }
+
+      grouped[id].totalBookings += 1;
+
+      grouped[id].bookingDetails.push({
+        orderId: booking.orderId,
+        status: booking.status,
+        totalPrice: booking.totalPrice,
+        date: booking.date,
+        time: booking.time,
+        logCreatedDate: booking.logCreatedDate,
+      });
+
+      if (booking.status === "completed") {
+        grouped[id].completedBookings += 1;
+        grouped[id].totalRevenue += booking.totalPrice || 0;
+      } 
+      else if (booking.status === "cancelled") {
+        grouped[id].cancelledBookings += 1;
+      } 
+      else {
+        grouped[id].pendingBookings += 1;
+      }
+    });
+
+    const result = Object.values(grouped);
+    console.log(`✅ Grouped into ${result.length} staff entries`);
+
+    return res.status(200).json({
+      success: true,
+      message: "Staff/Admin revenue summary fetched successfully",
+      data: result,
+    });
+
+  } catch (err) {
+    console.error("❌ Error:", err);
+    return res.status(500).json({
+      success: false,
+      message: "Something went wrong",
+    });
+  }
+};
+
+// user login 
+
+exports.loginUser = async (req, res) => {
+  try {
+    const { phone, password } = req.body;
+
+    // Validate input
+    if (!phone || !password) {
+      return res.status(400).json({ message: "Phone and password are required." });
+    }
+
+    // Find user by phone
+    const user = await userModel.findOne({ phone });
+
+    if (!user) {
+      return res.status(404).json({ message: "User not found with this phone number." });
+    }
+
+    // Build expected password dynamically
+    const namePart = (user.name || "").substring(0, 4).toLowerCase();
+    const phonePart = phone.slice(-4);
+    const expectedPassword = namePart + phonePart;
+
+    // Validate password
+    if (password.toLowerCase() !== expectedPassword) {
+      return res.status(401).json({
+        message: `Invalid password. Expected format: first 4 letters of your name + last 4 digits of your phone.`,
+      });
+    }
+
+    // Login successful
+    return res.status(200).json({
+      success: true,
+      message: "Login successful.",
+      user: {
+        _id: user._id,
+        name: user.name,
+        phone: user.phone,
+        email: user.email,
+      }
+    });
+
+  } catch (error) {
+    console.error("Login error:", error);
+    return res.status(500).json({ message: "Server error", error: error.message });
+  }
+};
+
+
+
+exports.getProfile = async (req, res) => {
+  try {
+    const { userId } = req.params; // Get userId from the URL params
+
+    // Validate if userId is provided
+    if (!userId) {
+      return res.status(400).json({ message: "User ID is required." });
+    }
+
+    // Find the user by their userId
+    const user = await userModel.findById(userId);
+
+    // If the user does not exist
+    if (!user) {
+      return res.status(404).json({ message: "User not found." });
+    }
+
+    // Respond with user profile data
+    return res.status(200).json({
+      success: true,
+      message: "Profile fetched successfully.",
+      user: {
+        _id: user._id,
+        name: user.name,
+        phone: user.phone,
+        email: user.email,
+        createdAt: user.createdAt,
+        updatedAt: user.updatedAt
+      }
+    });
+
+  } catch (error) {
+    console.error("Profile fetching error:", error);
+    return res.status(500).json({ message: "Server error", error: error.message });
+  }
+};
+
+
+
+
+// ✅ Get User Referral Codes and Booking Details
+// ✅ Get User Referral Codes and Booking Details
+exports.getUserReferralCodes = async function (req, res) {
+  try {
+    const { userId } = req.params; // Get userId from params
+
+    // Validate if userId is provided
+    if (!userId) {
+      return res.status(400).json({
+        success: false,
+        message: "User ID is required.",
+      });
+    }
+
+    // Fetch user details with orderId and bookingId
+    const user = await userModel.findOne({ _id: userId })
+      .select('name email phone orderId bookingId referralCode'); // Include referralCode in the selection
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found",
+      });
+    }
+
+    // Start with the user's referral codes
+    let referralCodes = user.referralCode || [];
+
+    // Check if the user has a bookingId, if so, fetch the corresponding booking
+    let booking = null;
+    
+    if (user.bookingId) {
+      // First, check using bookingId
+      booking = await bookingModel.findOne({ _id: user.bookingId });
+    }
+
+    // If no booking found using bookingId, fallback to orderId
+    if (!booking && user.orderId) {
+      booking = await bookingModel.findOne({ orderId: user.orderId });
+    }
+
+    // If booking is found, check if it has any referral codes and add to the list
+    if (booking && booking.referralCode) {
+      // Ensure referralCode is treated as an array, even if it's a single value
+      const bookingReferralCodes = Array.isArray(booking.referralCode) ? booking.referralCode : (booking.referralCode ? [booking.referralCode] : []);
+      
+      // Combine user's referral codes with booking's referral codes
+      referralCodes = [...referralCodes, ...bookingReferralCodes];
+    }
+
+    // Return only referral codes
+    return res.status(200).json({
+      success: true,
+      message: "Referral codes fetched successfully",
+      data: {
+        user: {
+          name: user.name,
+          email: user.email,
+          phone: user.phone,
+        },
+        referralCodes: referralCodes, // Only return referral codes
+        totalReferralCodes: referralCodes.length, // Count total referral codes
+      },
+    });
+
+  } catch (err) {
+    console.error("❌ Error in getUserReferralCodes:", err);
+    return res.status(500).json({
+      success: false,
+      message: "Failed to get user referral codes.",
+      error: err.message,
+    });
   }
 };

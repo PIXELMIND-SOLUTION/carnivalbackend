@@ -1,4 +1,6 @@
 const mongoose = require("mongoose");
+const Schema = mongoose.Schema;
+
 
 const booking = new mongoose.Schema({
   orderId: {
@@ -129,6 +131,11 @@ const booking = new mongoose.Schema({
   cancellReason: {
     type: String,
   },
+  source: { type: String },
+  redeemablePoints: {
+  type: Number,
+  default: 0
+},
   queries: [
     {
       query: { type: String, },
@@ -202,6 +209,12 @@ const booking = new mongoose.Schema({
   transactionId: {
     type: String,
   },
+    bookingSource: {
+      type: String,
+    },
+      heardFrom: {
+      type: String,
+    },
   //"payment-completed"
   transactionStatus: {
     type: String,
@@ -218,6 +231,7 @@ const booking = new mongoose.Schema({
     type: Number,
     default: 0,
   },
+    referralCode: {String},
   //
   flavour: {
     type: String,
@@ -248,9 +262,69 @@ const booking = new mongoose.Schema({
     type: Number,
     default: 0,
   },
+
+   offeredDiscount: {
+      type: Number,
+      default: 0,
+    },
+
+      showGst: {
+    type: Boolean,
+    default: true
+  },
+  
+  gstPercentage: {
+    type: Number,
+    default: 18
+  },
+  
+  gstAmount: {
+    type: Number,
+    default: 0
+  },
+  
+  cgstAmount: {
+    type: Number,
+    default: 0
+  },
+  
+  sgstAmount: {
+    type: Number,
+    default: 0
+  },
+
+
+  // Add this field to your Booking schema
+customCakeImages: [
+  {
+    image: { type: String },
+    filename: { type: String },
+    originalName: { type: String },
+    size: { type: Number },
+    uploadedAt: { type: String }
+  }
+],
+
+ referredCode: { type: String }, // NEW FIELD: Changed from referralCode to referredCode
+    referredBy: { type: Schema.Types.ObjectId, ref: 'users' }, // NEW FIELD: Reference to user who re
   extraPersonPrice: { type: Number, default: 399 }, // Default value
   totalExtraPersonPrice: { type: Number, default: 0 }, // Default value
   noOfExtraPerson: { type: Number, default: 0 }, // Default value
+    walletRedemption: {
+    coinsRedeemed: {
+      type: Number,
+      default: 0
+    },
+    amountRedeemed: {
+      type: Number,
+      default: 0
+    },
+    redeemedAt: {
+      type: Date,
+      default: null
+    }
+    // ❌ NO transactionId field
+  },
   create_type: {
     type: String,
     enum: ["web", "admin"],

@@ -17,6 +17,11 @@ orderAdminRoutes.post(
   orderController.getAllorders
 );
 
+orderAdminRoutes.get(
+  "/getallproductsales",
+  orderController.getProductSalesReport
+);
+
 // get byid
 orderAdminRoutes.post(
   "/getorderbyid",
