@@ -1193,44 +1193,31 @@ const generateInvoicePDF = async ({
     const companyName = getCompanyName();
     const theaterName = 'PRIVATE THEATRES';
 
-    // ====================== BASE VALUES (always from DB) ======================
-    const bookingSubTotal = safeNumber(booking.subTotal);  // subTotal is always without GST
+    // ====================== BASE VALUES ======================
+    const bookingSubTotal = safeNumber(booking.subTotal);
     const offeredDiscount = safeNumber(booking.offeredDiscount);
-    
     const advancePayment  = safeNumber(booking.advancePayment || 0);
     const transactionId   = booking.transactionId || 'N/A';
+    const cgstAmount      = safeNumber(booking.cgstAmount);
+    const sgstAmount      = safeNumber(booking.sgstAmount);
 
     const theatrePrice      = safeNumber(theatreData?.offerPrice || theatreData?.price || booking.theatrePrice || 0);
     const occasionPrice     = safeNumber(booking.occasionPrice || 0);
     const extraPersonsCount = safeNumber(booking.extraAddedPersons || 0);
     const extraPersonsPrice = safeNumber(booking.totalExtraPersonPrice || 0);
-
-
     
+    // ====================== PLAN DETAILS ======================
+    const hasPlan = booking.planId && planData;
+    const planOfferPrice = safeNumber(planData?.offerPrice || booking.planOfferPrice || 0);
+    const planActualPrice = safeNumber(planData?.price || 0);
+    const planName = planData?.name || booking.planName || 'N/A';
 
-    // ====================== GST RECALCULATION ======================
-    // Regardless of how booking was created, recalculate based on showGST param
+    // ====================== GST RATES ======================
     const gstRate  = safeNumber(booking.gstPercentage || 18);
     const cgstRate = gstRate / 2;
     const sgstRate = gstRate / 2;
 
-    let displayCGST  = 0;
-    let displaySGST  = 0;
-    let displayTotal = 0;
-
-    if (showGST) {
-      // Always calculate GST on subTotal, no matter how booking was created
-      displayCGST  = (bookingSubTotal * cgstRate) / 100;
-      displaySGST  = (bookingSubTotal * sgstRate) / 100;
-      displayTotal = bookingSubTotal + displayCGST + displaySGST - offeredDiscount;
-    } else {
-      // Without GST → just show subTotal
-      displayCGST  = 0;
-      displaySGST  = 0;
-      displayTotal = bookingSubTotal - offeredDiscount;
-    }
-
-    // ====================== PRODUCTS ======================
+    // ====================== PRODUCTS WITH QUANTITY ======================
     const bookingProducts = booking.products || [];
     let bookingProductsList = [];
 
@@ -1238,23 +1225,34 @@ const generateInvoicePDF = async ({
       bookingProductsList = bookingProducts.map(product => {
         const price   = safeNumber(product.price || 0);
         const isCake  = product.type === 'cake' || product.name?.toLowerCase().includes('cake');
-        let quantity, total;
+        let quantity, total, displayQuantity;
 
+        const productQuantity = safeNumber(product.quantity || 1);
+        
         if (isCake) {
-          quantity = 1;
-          total    = price;
+          quantity = productQuantity;
+          if (quantity === 500) {
+            total = price;
+            displayQuantity = `${quantity}g`;
+          } else if (quantity > 0) {
+            total = price * (quantity / 500);
+            displayQuantity = `${quantity}g`;
+          } else {
+            total = price;
+            displayQuantity = '500g';
+          }
         } else {
-          quantity = safeNumber(product.quantity || 1);
-          total    = price * quantity;
+          quantity = productQuantity;
+          displayQuantity = quantity;
+          total = price * quantity;
         }
 
         return {
-          name:     product.name || product.productName || 'Product',
-          price,
-          quantity,
+          name: product.name || product.productName || 'Product',
+          quantity: displayQuantity,
           total,
           isCake,
-          grams: isCake ? safeNumber(product.quantity || 0) : 0
+          rawQuantity: quantity
         };
       });
     }
@@ -1286,13 +1284,54 @@ const generateInvoicePDF = async ({
       }
     }
 
+    // ====================== BOOKING TOTAL WITH GST (without discount) ======================
+    const bookingTotalWithGST = bookingSubTotal + cgstAmount + sgstAmount;
+
     // ====================== GRAND TOTAL ======================
-    const grandTotal = displayTotal + foodTotalDisplay;
-    const balanceDue = grandTotal - advancePayment;
+    let grandTotal;
+    if (showGST) {
+      // GST invoice: bookingTotalWithGST includes GST, foodTotalDisplay includes GST
+      grandTotal = bookingTotalWithGST + foodTotalDisplay;
+    } else {
+      // Non-GST invoice: discount already subtracted from booking subtotal in items list
+      // So effective booking total = bookingSubTotal - offeredDiscount
+      const bookingTotalAfterDiscount = bookingSubTotal - offeredDiscount;
+      grandTotal = bookingTotalAfterDiscount + foodTotalDisplay;
+    }
+
+    // ====================== DUE AMOUNT ======================
+    let dueAmount;
+    if (showGST) {
+      // GST: subtract advance and discount (discount shown separately)
+      dueAmount = Math.max(0, grandTotal - advancePayment - offeredDiscount);
+    } else {
+      // Non-GST: discount already in grandTotal, so only subtract advance
+      dueAmount = Math.max(0, grandTotal - advancePayment);
+    }
 
     const bookingDate        = new Date(booking.logCreatedDate).toLocaleDateString('en-IN');
     const bookingTime        = booking.time || 'N/A';
     const theaterAddressName = addressData?.name || 'N/A';
+
+    // ====================== PLAN SECTION HTML ======================
+    const planSectionHTML = hasPlan ? `
+      <div class="dashed-divider"></div>
+      <div class="section">
+        <div class="section-title">PLAN DETAILS</div>
+        <div class="table-row">
+          <div class="col-left">Plan Name:</div>
+          <div class="col-right">${planName}</div>
+        </div>
+        <div class="table-row">
+          <div class="col-left">Plan Price:</div>
+          <div class="col-right">&#8377;${planActualPrice.toFixed(2)}</div>
+        </div>
+        <div class="table-row">
+          <div class="col-left">Offer Price:</div>
+          <div class="col-right">&#8377;${planOfferPrice.toFixed(2)}</div>
+        </div>
+      </div>
+    ` : '';
 
     const thermalHTML = `
       <!DOCTYPE html>
@@ -1354,12 +1393,47 @@ const generateInvoicePDF = async ({
               font-size: 9px;
               text-decoration: underline;
             }
-            .table-row {
+            .items-header {
+              display: flex;
+              justify-content: space-between;
+              font-weight: 900;
+              margin: 3px 0;
+              border-bottom: 1px solid #000;
+              padding-bottom: 2px;
+              width: 100%;
+            }
+            .item-name-header {
+              width: 50%;
+              text-align: left;
+            }
+            .item-qty-header {
+              width: 25%;
+              text-align: center;
+            }
+            .item-price-header {
+              width: 25%;
+              text-align: right;
+            }
+            .item-row {
               display: flex;
               justify-content: space-between;
               margin: 2px 0;
               width: 100%;
               font-weight: 700;
+            }
+            .item-name {
+              width: 50%;
+              word-wrap: break-word;
+              padding-right: 4px;
+              text-align: left;
+            }
+            .item-qty {
+              width: 25%;
+              text-align: center;
+            }
+            .item-price {
+              width: 25%;
+              text-align: right;
             }
             .food-header {
               display: flex;
@@ -1382,6 +1456,13 @@ const generateInvoicePDF = async ({
             .food-qty   { width: 15%; text-align: center; }
             .food-price { width: 20%; text-align: right; }
             .food-total { width: 25%; text-align: right; }
+            .table-row {
+              display: flex;
+              justify-content: space-between;
+              margin: 2px 0;
+              width: 100%;
+              font-weight: 700;
+            }
             .col-left {
               width: 55%;
               word-wrap: break-word;
@@ -1499,63 +1580,96 @@ const generateInvoicePDF = async ({
             ` : ''}
           </div>
 
+          <!-- PLAN SECTION (if plan exists) -->
+          ${planSectionHTML}
+
           <!-- ITEMS LIST -->
           <div class="dashed-divider"></div>
           <div class="section">
             <div class="section-title">LIST OF ITEMS</div>
-
-            ${theatrePrice > 0 ? `
-              <div class="table-row">
-                <div class="col-left">${booking.theatreName || 'Theatre'}</div>
-                <div class="col-right">&#8377;${theatrePrice.toFixed(2)}</div>
-              </div>
-            ` : ''}
-
-            ${occasionPrice > 0 ? `
-              <div class="table-row">
-                <div class="col-left">${booking.occasionName || 'Occasion'}</div>
-                <div class="col-right">&#8377;${occasionPrice.toFixed(2)}</div>
-              </div>
-            ` : ''}
-
-            ${extraPersonsPrice > 0 ? `
-              <div class="table-row">
-                <div class="col-left">Extra Persons (${extraPersonsCount})</div>
-                <div class="col-right">&#8377;${extraPersonsPrice.toFixed(2)}</div>
-              </div>
-            ` : ''}
-
-            ${bookingProductsList.map(product => `
-              <div class="table-row">
-                <div class="col-left">${product.name}${product.isCake ? ` (${product.grams}g)` : ''}</div>
-                <div class="col-right">&#8377;${product.total.toFixed(2)}</div>
-              </div>
-            `).join('')}
-
-            <div class="table-row total-row">
-              <div class="col-left">Sub Total</div>
-              <div class="col-right">&#8377;${bookingSubTotal.toFixed(2)}</div>
+            
+            <!-- Header Row -->
+            <div class="items-header">
+              <div class="item-name-header">Item Name</div>
+              <div class="item-qty-header">Qty</div>
+              <div class="item-price-header">Price</div>
             </div>
 
-            ${showGST ? `
-              <div class="table-row">
-                <div class="col-left">CGST @${cgstRate}%</div>
-                <div class="col-right">+ &#8377;${displayCGST.toFixed(2)}</div>
+            ${!hasPlan && theatrePrice > 0 ? `
+              <div class="item-row">
+                <div class="item-name">${booking.theatreName || 'Theatre'}</div>
+                <div class="item-qty">1</div>
+                <div class="item-price">&#8377;${theatrePrice.toFixed(2)}</div>
               </div>
-              <div class="table-row">
-                <div class="col-left">SGST @${sgstRate}%</div>
-                <div class="col-right">+ &#8377;${displaySGST.toFixed(2)}</div>
+            ` : ''}
+
+            ${!hasPlan && occasionPrice > 0 ? `
+              <div class="item-row">
+                <div class="item-name">${booking.occasionName || 'Occasion'}</div>
+                <div class="item-qty">1</div>
+                <div class="item-price">&#8377;${occasionPrice.toFixed(2)}</div>
               </div>
-              <div class="table-row total-row">
-                <div class="col-left">Total (with GST)</div>
-                <div class="col-right">&#8377;${displayTotal.toFixed(2)}</div>
+            ` : ''}
+
+            ${!hasPlan && extraPersonsPrice > 0 ? `
+              <div class="item-row">
+                <div class="item-name">Extra Persons</div>
+                <div class="item-qty">${extraPersonsCount}</div>
+                <div class="item-price">&#8377;${extraPersonsPrice.toFixed(2)}</div>
+              </div>
+            ` : ''}
+
+            ${hasPlan && planOfferPrice > 0 ? `
+              <div class="item-row">
+                <div class="item-name">${planName} (Plan)</div>
+                <div class="item-qty">1</div>
+                <div class="item-price">&#8377;${planOfferPrice.toFixed(2)}</div>
+              </div>
+            ` : ''}
+
+            ${bookingProductsList.map(product => {
+              let displayName = product.name;
+              let displayQty = product.quantity;
+              return `
+                <div class="item-row">
+                  <div class="item-name">${displayName}</div>
+                  <div class="item-qty">${displayQty}</div>
+                  <div class="item-price">&#8377;${product.total.toFixed(2)}</div>
+                </div>
+              `;
+            }).join('')}
+
+            <div class="dashed-divider"></div>
+            
+            <div class="item-row total-row">
+              <div class="item-name">Sub Total</div>
+              <div class="item-qty"></div>
+              <div class="item-price">&#8377;${bookingSubTotal.toFixed(2)}</div>
+            </div>
+
+            ${showGST && cgstAmount > 0 ? `
+              <div class="item-row">
+                <div class="item-name">CGST @${cgstRate}%</div>
+                <div class="item-qty"></div>
+                <div class="item-price">+ &#8377;${cgstAmount.toFixed(2)}</div>
+              </div>
+              <div class="item-row">
+                <div class="item-name">SGST @${sgstRate}%</div>
+                <div class="item-qty"></div>
+                <div class="item-price">+ &#8377;${sgstAmount.toFixed(2)}</div>
+              </div>
+              <div class="item-row total-row">
+                <div class="item-name">Total (with GST)</div>
+                <div class="item-qty"></div>
+                <div class="item-price">&#8377;${bookingTotalWithGST.toFixed(2)}</div>
               </div>
             ` : ''}
 
             ${offeredDiscount > 0 && !showGST ? `
-              <div class="table-row">
-                <div class="col-left">Discount</div>
-                <div class="col-right">- &#8377;${offeredDiscount.toFixed(2)}</div>
+              <div class="item-row">
+                <div class="item-name">Discount</div>
+                <div class="item-qty"></div>
+                <div class="item-price">- &#8377;${offeredDiscount.toFixed(2)}</div>
               </div>
             ` : ''}
           </div>
@@ -1603,28 +1717,32 @@ const generateInvoicePDF = async ({
           <!-- GRAND TOTAL -->
           <div class="dashed-divider"></div>
           <div class="section">
-            <div class="table-row total-row">
-              <div class="col-left">GRAND TOTAL</div>
-              <div class="col-right">&#8377;${grandTotal.toFixed(2)}</div>
+            <div class="item-row total-row">
+              <div class="item-name">GRAND TOTAL</div>
+              <div class="item-qty"></div>
+              <div class="item-price">&#8377;${grandTotal.toFixed(2)}</div>
             </div>
           </div>
 
           <!-- PAYMENT DETAILS -->
           <div class="section">
             <div class="section-title">PAYMENT DETAILS</div>
-            <div class="table-row">
-              <div class="col-left">Advance Paid</div>
-              <div class="col-right">- &#8377;${advancePayment.toFixed(2)}</div>
+            <div class="item-row">
+              <div class="item-name">Advance Paid</div>
+              <div class="item-qty"></div>
+              <div class="item-price">- &#8377;${advancePayment.toFixed(2)}</div>
             </div>
             ${offeredDiscount > 0 && showGST ? `
-              <div class="table-row">
-                <div class="col-left">Discount</div>
-                <div class="col-right">- &#8377;${offeredDiscount.toFixed(2)}</div>
+              <div class="item-row">
+                <div class="item-name">Discount</div>
+                <div class="item-qty"></div>
+                <div class="item-price">- &#8377;${offeredDiscount.toFixed(2)}</div>
               </div>
             ` : ''}
-            <div class="table-row total-row">
-              <div class="col-left">DUE AMOUNT</div>
-              <div class="col-right">&#8377;${balanceDue.toFixed(2)}</div>
+            <div class="item-row total-row">
+              <div class="item-name">DUE AMOUNT</div>
+              <div class="item-qty"></div>
+              <div class="item-price">&#8377;${dueAmount.toFixed(2)}</div>
             </div>
           </div>
 
@@ -3835,6 +3953,85 @@ exports.updateBookingProducts = async (req, res) => {
   } catch (error) {
     console.error("Error updating products:", error);
     return res.status(500).json({ message: "Server error" });
+  }
+};
+
+
+
+// DELETE /api/bookings/:bookingId/products/:productId
+exports.deleteBookingProduct = async (req, res) => {
+  const { bookingId, productId } = req.params;
+
+  try {
+    // Find the booking
+    const booking = await bookingModel.findById(bookingId);
+    if (!booking) {
+      return res.status(404).json({ 
+        success: false,
+        message: "Booking not found" 
+      });
+    }
+
+    // Find product index in products array
+    const productIndex = booking.products.findIndex(
+      (p) => p._id.toString() === productId
+    );
+
+    if (productIndex === -1) {
+      return res.status(404).json({ 
+        success: false,
+        message: "Product not found in this booking" 
+      });
+    }
+
+    // Remove the product from products array
+    booking.products.splice(productIndex, 1);
+    booking.markModified("products");
+
+    // Recalculate product total after deletion
+    const productTotal = booking.products.reduce((sum, p) => {
+      if (p.totalPrice) {
+        return sum + p.totalPrice;
+      }
+      const unitPrice = parseFloat(p.price) || 0;
+      const quantity = p.quantity || 0;
+
+      if (p.type === "cake" || p.type === "grams") {
+        return sum + (unitPrice * (quantity / 500));
+      } else {
+        return sum + (unitPrice * quantity);
+      }
+    }, 0);
+
+    // Add other charges
+    const theatreCharge = booking.theatrePrice || 0;
+    const occasionCharge = booking.occasionPrice || 0;
+    const extraPersons =
+      (booking.extraAddedPersonsForTheatre || 0) *
+      (booking.extraPersonPrice || 0);
+
+    // Recalculate subTotal and totalPrice
+    const subTotal = productTotal + theatreCharge + occasionCharge + extraPersons;
+
+    booking.subTotal = subTotal;
+    booking.totalPrice = subTotal;
+
+    // Save the updated booking
+    await booking.save();
+
+    return res.status(200).json({
+      success: true,
+      message: "Product deleted successfully",
+      booking: booking
+    });
+
+  } catch (error) {
+    console.error("Error deleting product:", error);
+    return res.status(500).json({ 
+      success: false,
+      message: "Server error",
+      error: error.message 
+    });
   }
 };
 

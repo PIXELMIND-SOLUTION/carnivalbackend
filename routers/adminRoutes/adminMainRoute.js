@@ -353,6 +353,14 @@ adminRoute.put(
 );
 
 
+//update booking theater
+adminRoute.delete(
+  "/booking/deletebookingproducts/:bookingId/:productId",
+  adminDashboardController.deleteBookingProduct
+);
+
+
+
 
 
 

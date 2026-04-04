@@ -21,13 +21,6 @@ exports.addOrder = async function (req, res) {
     // if staff adds pos
     const staff = await staffModel.findOne({ _id: req.userId }, { name: 1 });
 
-    // Console log the staffId and staffName
-    console.log("Staff ID------------------:", req.userId);
-    console.log(
-      "Staff Name------------------:",
-      staff ? staff.name : "Staff name not found"
-    );
-
     const istDateTime = DateTime.now().setZone("Asia/Kolkata");
     const logDate = istDateTime.toISO({ includeOffset: true });
     const time = istDateTime.toFormat("hh:mm a");
@@ -50,12 +43,12 @@ exports.addOrder = async function (req, res) {
           const stock = await Stock.findById(item.productId);
           const stockQty = parseFloat(stock.finalQuantity);
           const itemQty = parseFloat(item.quantity);
-          
+
           if (!isNaN(stockQty) && !isNaN(itemQty)) {
             if (stockQty >= itemQty) {
               const updatedQuantity = (stockQty - itemQty).toFixed();
 
-              // IMPORTANT FIX: Use tax from frontend request
+              // 🔥 FIX: Jo frontend se tax aaya wahi store kar
               let productsobj = {
                 date: logDate.slice(0, 10),
                 time,
@@ -64,10 +57,10 @@ exports.addOrder = async function (req, res) {
                 stockImage: stock.image,
                 quantity: item.quantity,
                 amount: stock.price,
-                tax: item.tax || "0", // FIXED: Use tax from frontend, not from stock
+                tax: item.tax, // 🔥 Direct store (3.45)
                 adminId: admin ? req.userId : null,
                 adminName: admin ? admin.name : "",
-                totalprice: item.totalprice,
+                totalprice: item.totalprice, // 🔥 Direct store karo (72.45)
                 staffId: staff ? req.userId : null,
                 staffName: staff ? staff.name : "",
                 logCreatedDate: logDate,
@@ -115,7 +108,7 @@ exports.addOrder = async function (req, res) {
       let existingOrder = await Order.findOne({ orderNo: booking.orderId });
 
       if (!existingOrder) {
-        // Create new Order if it doesn't exist
+        // Create new Order - 🔥 Jo frontend se aaya wahi store
         existingOrder = new Order({
           date: logDate.slice(0, 10),
           time,
@@ -125,13 +118,13 @@ exports.addOrder = async function (req, res) {
           bookingId: bookingId,
           customerName: customerName,
           customerPhone: customerPhone,
-          subAmount: req.body.subAmount,
-          totalPrice: req.body.totalPrice, // Make sure field name matches schema
-          couponAmount: req.body.couponAmount,
-          onlinePrice: req.body.onlinePrice,
-          cashPrice: req.body.cashPrice,
-          moneyType: req.body.moneyType,
-          tax: req.body.tax, // Use tax from request
+          subAmount: req.body.subAmount, // 🔥 Direct store
+          totalPrice: req.body.totalPrice, // 🔥 Direct store
+          couponAmount: req.body.couponAmount, // 🔥 Direct store
+          onlinePrice: req.body.onlinePrice, // 🔥 Direct store
+          cashPrice: req.body.cashPrice, // 🔥 Direct store
+          moneyType: req.body.moneyType, // 🔥 Direct store
+          tax: req.body.tax, // 🔥 Direct store (3.45)
           adminId: admin ? req.userId : null,
           adminName: admin ? admin.name : "",
           staffId: staff ? req.userId : null,
@@ -140,7 +133,7 @@ exports.addOrder = async function (req, res) {
           logModifiedDate: logDate,
         });
       } else {
-        // Update existing Order with new amounts
+        // Update existing Order - 🔥 Sirf add karo, calculate mat karo
         existingOrder.subAmount = (
           parseFloat(existingOrder.subAmount) + parseFloat(req.body.subAmount)
         ).toFixed(2);
@@ -148,20 +141,21 @@ exports.addOrder = async function (req, res) {
           parseFloat(existingOrder.totalPrice) +
           parseFloat(req.body.totalPrice)
         ).toFixed(2);
-        
+        existingOrder.tax = (
+          parseFloat(existingOrder.tax || 0) +
+          parseFloat(req.body.tax || 0)
+        ).toFixed(2);
+
         if (req.body.cashPrice !== undefined) {
           existingOrder.cashPrice = req.body.cashPrice;
         }
         if (req.body.moneyType !== undefined) {
           existingOrder.moneyType = req.body.moneyType;
         }
-        if (req.body.tax !== undefined) {
-          existingOrder.tax = parseFloat(req.body.tax).toFixed(2);
-        }
         existingOrder.logModifiedDate = logDate;
       }
 
-      // Add new products to existing or new Order
+      // Add new products
       const productsArray = productsData.map((obj) => {
         const newObj = { ...obj, orderId: existingOrder._id };
         return newObj;
@@ -194,6 +188,305 @@ exports.addOrder = async function (req, res) {
   }
 };
 
+
+/// Delete POS Product Controller
+exports.deletePosProduct = async function (req, res) {
+  try {
+    const { bookingId, productId } = req.body;
+
+    if (!bookingId || !productId) {
+      return res.status(400).json({
+        success: false,
+        message: "Booking ID and Product ID are required",
+      });
+    }
+
+    // Find the booking
+    const booking = await Booking.findOne({ _id: bookingId });
+    if (!booking) {
+      return res.status(404).json({
+        success: false,
+        message: "Booking not found",
+      });
+    }
+
+    // Find the order by orderNo
+    const order = await Order.findOne({ orderNo: booking.orderId });
+    if (!order) {
+      return res.status(404).json({
+        success: false,
+        message: "Order not found",
+      });
+    }
+
+    // Find the product in OrderedProducts collection
+    const orderedProduct = await OrderedProducts.findOne({ 
+      _id: productId,
+      orderId: order._id 
+    });
+
+    if (!orderedProduct) {
+      return res.status(404).json({
+        success: false,
+        message: "Product not found",
+      });
+    }
+
+    const istDateTime = DateTime.now().setZone("Asia/Kolkata");
+    const logDate = istDateTime.toISO({ includeOffset: true });
+
+    // Restore stock quantity
+    const stock = await Stock.findById(orderedProduct.stockId);
+    if (stock) {
+      const currentStock = parseFloat(stock.finalQuantity);
+      const productQuantity = parseFloat(orderedProduct.quantity);
+      const restoredQuantity = (currentStock + productQuantity).toFixed(2);
+
+      await Stock.updateMany(
+        { subCategoryId: stock.subCategoryId },
+        {
+          $set: {
+            finalQuantity: restoredQuantity,
+            logModifiedDate: logDate,
+            status: true,
+          },
+        },
+        { new: true }
+      );
+    }
+
+    // Calculate product values
+    const productTotalWithoutTax = parseFloat(orderedProduct.amount) * parseFloat(orderedProduct.quantity);
+    const productTax = parseFloat(orderedProduct.tax || 0);
+    const productTotalWithTax = parseFloat(orderedProduct.totalprice || productTotalWithoutTax + productTax);
+
+    // ✅ CRITICAL FIX: Remove product from order.products array
+    // Since order.products stores the entire product objects, we need to filter by _id
+    const initialProductCount = order.products.length;
+    order.products = order.products.filter(
+      (p) => p._id.toString() !== productId
+    );
+    
+    console.log(`Removed product ${productId} from order.products. Count: ${initialProductCount} -> ${order.products.length}`);
+
+    // Update order totals
+    order.subAmount = (parseFloat(order.subAmount || 0) - productTotalWithoutTax).toFixed(2);
+    order.totalPrice = (parseFloat(order.totalPrice || 0) - productTotalWithTax).toFixed(2);
+    order.tax = (parseFloat(order.tax || 0) - productTax).toFixed(2);
+    order.logModifiedDate = logDate;
+
+    // Delete the ordered product from OrderedProducts collection
+    await OrderedProducts.findByIdAndDelete(productId);
+    
+    // Save the updated order
+    await order.save();
+
+    // ✅ Fetch updated order with remaining products
+    const updatedOrder = await Order.findById(order._id);
+    
+    // ✅ Fetch remaining products from OrderedProducts to ensure consistency
+    const remainingProducts = await OrderedProducts.find({ 
+      orderId: order._id 
+    }).lean();
+
+    res.status(200).json({
+      success: true,
+      message: "POS product deleted successfully",
+      order: {
+        ...updatedOrder.toObject(),
+        products: remainingProducts // Return actual product objects
+      },
+    });
+  } catch (error) {
+    console.error("Error deleting POS product:", error);
+    res.status(400).json({
+      success: false,
+      message: "Something went wrong while deleting product",
+      error: error.message,
+    });
+  }
+};
+
+
+
+// Edit POS Product Controller - Direct MongoDB Update
+exports.editPosProduct = async function (req, res) {
+  try {
+    const { bookingId, productId, quantity, amount, stockName } = req.body;
+
+    if (!bookingId || !productId) {
+      return res.status(400).json({
+        success: false,
+        message: "Booking ID and Product ID are required",
+      });
+    }
+
+    if (!quantity || quantity <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Valid quantity is required",
+      });
+    }
+
+    if (!amount || amount <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Valid amount is required",
+      });
+    }
+
+    // Find the booking
+    const booking = await Booking.findOne({ _id: bookingId });
+    if (!booking) {
+      return res.status(404).json({
+        success: false,
+        message: "Booking not found",
+      });
+    }
+
+    // Get the order
+    const order = await Order.findOne({ orderNo: booking.orderId });
+    if (!order) {
+      return res.status(404).json({
+        success: false,
+        message: "Order not found",
+      });
+    }
+
+    // Find the product in OrderedProducts
+    const orderedProduct = await OrderedProducts.findOne({ 
+      _id: productId,
+      orderId: order._id 
+    });
+
+    if (!orderedProduct) {
+      return res.status(404).json({
+        success: false,
+        message: "Product not found",
+      });
+    }
+
+    const istDateTime = DateTime.now().setZone("Asia/Kolkata");
+    const logDate = istDateTime.toISO({ includeOffset: true });
+    const time = istDateTime.toFormat("hh:mm a");
+
+    // Calculate old and new values
+    const oldQuantity = parseFloat(orderedProduct.quantity);
+    const oldAmount = parseFloat(orderedProduct.amount);
+    const oldTotalWithoutTax = oldQuantity * oldAmount;
+    const oldTax = parseFloat(orderedProduct.tax || 0);
+    const oldTotalWithTax = parseFloat(orderedProduct.totalprice || oldTotalWithoutTax + oldTax);
+
+    const newQuantity = parseFloat(quantity);
+    const newAmount = parseFloat(amount);
+    const newTotalWithoutTax = newQuantity * newAmount;
+    const newTax = newTotalWithoutTax * 0.05;
+    const newTotalWithTax = newTotalWithoutTax + newTax;
+
+    // Update stock
+    const stock = await Stock.findById(orderedProduct.stockId);
+    if (stock) {
+      const currentStock = parseFloat(stock.finalQuantity);
+      const quantityDifference = newQuantity - oldQuantity;
+      let updatedQuantity;
+
+      if (quantityDifference > 0) {
+        if (currentStock >= quantityDifference) {
+          updatedQuantity = (currentStock - quantityDifference).toFixed(2);
+        } else {
+          return res.status(400).json({
+            success: false,
+            message: `Insufficient stock. Only ${currentStock} units available.`,
+          });
+        }
+      } else {
+        updatedQuantity = (currentStock + Math.abs(quantityDifference)).toFixed(2);
+      }
+
+      await Stock.updateMany(
+        { subCategoryId: stock.subCategoryId },
+        {
+          $set: {
+            finalQuantity: updatedQuantity,
+            logModifiedDate: logDate,
+            status: updatedQuantity > 0,
+          },
+        }
+      );
+    }
+
+    // ✅ UPDATE ORDERED PRODUCTS
+    await OrderedProducts.updateOne(
+      { _id: productId },
+      {
+        $set: {
+          quantity: newQuantity,
+          amount: newAmount,
+          totalprice: newTotalWithTax,
+          tax: newTax,
+          stockName: stockName || orderedProduct.stockName,
+          time: time,
+          logModifiedDate: logDate
+        }
+      }
+    );
+
+    // ✅ UPDATE ORDER.PRODUCTS ARRAY DIRECTLY
+    // First, find the product in products array
+    const productIndex = order.products.findIndex(p => p._id && p._id.toString() === productId);
+    
+    if (productIndex === -1) {
+      return res.status(404).json({
+        success: false,
+        message: "Product not found in order",
+      });
+    }
+
+    // Update the product in the array
+    order.products[productIndex] = {
+      ...order.products[productIndex],
+      quantity: newQuantity,
+      amount: newAmount,
+      totalprice: newTotalWithTax,
+      tax: newTax,
+      stockName: stockName || order.products[productIndex].stockName,
+      time: time,
+      logModifiedDate: logDate
+    };
+
+    // Update order totals
+    order.subAmount = (parseFloat(order.subAmount) - oldTotalWithoutTax + newTotalWithoutTax).toFixed(2);
+    order.totalPrice = (parseFloat(order.totalPrice) - oldTotalWithTax + newTotalWithTax).toFixed(2);
+    order.tax = (parseFloat(order.tax) - oldTax + newTax).toFixed(2);
+    order.logModifiedDate = logDate;
+
+    // Mark the products array as modified
+    order.markModified('products');
+    
+    // Save the order
+    await order.save();
+
+    // Fetch final data
+    const finalOrder = await Order.findById(order._id);
+    const finalProducts = await OrderedProducts.find({ orderId: order._id }).lean();
+
+    res.status(200).json({
+      success: true,
+      message: "POS product updated successfully",
+      order: {
+        ...finalOrder.toObject(),
+        products: finalProducts
+      },
+    });
+  } catch (error) {
+    console.error("Error editing POS product:", error);
+    res.status(400).json({
+      success: false,
+      message: "Something went wrong while editing product",
+      error: error.message,
+    });
+  }
+};
 // get all orders
 exports.getAllorders = async function (req, res) {
   try {
@@ -654,7 +947,6 @@ exports.getOrderById = async function (req, res) {
 
 
 
-// Get order details using bookingId from request body
 exports.getOrderByBookingId = async function (req, res) {
   try {
     const bookingId = req.body.id; // ✅ body se bookingId le rahe hain
@@ -702,5 +994,3 @@ exports.getOrderByBookingId = async function (req, res) {
     });
   }
 };
-
-

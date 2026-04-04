@@ -11,6 +11,9 @@ const { verifyAdminToken } = require("../../middleware/verifyToken");
 // add order
 orderAdminRoutes.post("/addorder", verifyAdminToken, orderController.addOrder);
 
+orderAdminRoutes.delete('/deleteposproduct', orderController.deletePosProduct);
+orderAdminRoutes.put('/editposproduct', orderController.editPosProduct);
+
 // getall
 orderAdminRoutes.post(
   "/getallorders",
